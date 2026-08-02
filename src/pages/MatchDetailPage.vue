@@ -422,112 +422,27 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="match-detail-page">
-    <div class="match-detail-header">
-      <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
-      <div>
-        <label class="field-label">Match Info</label>
-        <strong>{{ matchId }}</strong>
-      </div>
-    </div>
+    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="page-alert" />
+    <el-empty v-else-if="!loading && !currentMatch" description="Match ID was not found." class="page-empty">
+      <template #extra>
+        <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
+      </template>
+    </el-empty>
+    <el-empty v-else-if="loading" description="Loading match..." class="page-empty" />
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
-    <el-empty v-else-if="!loading && !currentMatch" description="Match ID was not found." />
-
-    <template v-else-if="currentMatch">
-      <section class="match-info-grid">
-        <div class="info-item">
-          <span>Area</span>
-          <strong>{{ currentMatch.area ?? currentMatch.mapLabel }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Players</span>
-          <strong>{{ playerCount }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Bots</span>
-          <strong>{{ botCount }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Files Referenced</span>
-          <strong>{{ fileCount }}</strong>
-        </div>
-        <div class="info-item wide">
-          <span>Folder Name</span>
-          <strong>{{ folders }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Events</span>
-          <strong>{{ currentMatch.events.length }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Playback</span>
-          <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Raw ts Span</span>
-          <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Timeline</span>
-          <strong>{{ playbackModeLabel }}</strong>
-        </div>
-        <div class="info-item">
-          <span>Selected</span>
-          <strong>{{ activePlayers }}</strong>
-        </div>
-      </section>
-
-      <el-container class="workspace">
-        <el-aside width="320px" class="side-panel">
-          <section class="control-block compact-grid">
-            <el-switch v-model="showHumans" active-text="Humans" />
-            <el-switch v-model="showBots" active-text="Bots" />
-            <el-switch v-model="showTrails" active-text="Trails" />
-            <el-switch v-model="showEvents" active-text="Events" />
-          </section>
-
-          <section class="control-block">
-            <div class="block-header">
-              <label class="field-label">Players</label>
-              <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
-            </div>
-            <el-checkbox-group v-model="selectedPlayers" class="player-list">
-              <el-checkbox v-for="player in visiblePlayers" :key="player.id" :label="player.id">
-                <span class="player-option">
-                  <span class="player-swatch" :style="{ backgroundColor: player.color }" />
-                  <span>{{ player.label }}</span>
-                  <span class="player-type">{{ player.type }}</span>
-                </span>
-              </el-checkbox>
-            </el-checkbox-group>
-          </section>
-
-          <section class="control-block">
-            <label class="field-label">Event Types</label>
-            <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-              <el-checkbox v-for="eventName in eventFilters" :key="eventName" :label="eventName">
-                {{ eventName }}
-              </el-checkbox>
-            </el-checkbox-group>
-          </section>
-        </el-aside>
-
-        <el-main class="stage-column">
-          <div ref="stageRef" class="stage-frame">
-            <canvas
-              ref="canvasRef"
-              class="replay-canvas"
-              :class="{ 'is-panning': isPanning }"
-              @wheel.prevent="handleCanvasWheel"
-              @pointerdown="handleCanvasPointerDown"
-              @pointermove="handleCanvasPointerMove"
-              @pointerup="handleCanvasPointerEnd"
-              @pointercancel="handleCanvasPointerEnd"
-              @lostpointercapture="handleCanvasPointerEnd"
-            />
+    <el-container v-else-if="currentMatch" class="workspace match-workspace">
+      <el-aside width="360px" class="side-panel replay-side-panel">
+        <section class="control-block match-side-header">
+          <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
+          <div>
+            <label class="field-label">Match</label>
+            <strong>{{ matchId }}</strong>
           </div>
+        </section>
 
-          <section class="timeline">
+        <section class="control-block">
+          <label class="field-label">Timeline</label>
+          <div class="timeline side-timeline">
             <div class="transport">
               <el-button
                 circle
@@ -538,8 +453,8 @@ onBeforeUnmount(() => {
               />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
               <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4]" />
-              <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
             </div>
+            <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
             <el-slider
               v-model="currentTime"
               :min="0"
@@ -548,23 +463,115 @@ onBeforeUnmount(() => {
               :format-tooltip="formatTime"
               class="timeline-slider"
             />
-          </section>
-        </el-main>
+          </div>
+        </section>
 
-        <el-aside width="320px" class="side-panel event-panel">
-          <section class="control-block">
-            <label class="field-label">Event Feed</label>
-            <div class="event-list">
-              <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
-                <span class="event-time">{{ formatTime(event.t) }}</span>
-                <span class="event-name">{{ event.event }}</span>
-                <span class="event-player">{{ playerLabel(event.playerId) }}</span>
-              </div>
-              <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
+        <section class="control-block">
+          <label class="field-label">Match Info</label>
+          <div class="match-info-grid">
+            <div class="info-item">
+              <span>Area</span>
+              <strong>{{ currentMatch.area ?? currentMatch.mapLabel }}</strong>
             </div>
-          </section>
-        </el-aside>
-      </el-container>
-    </template>
+            <div class="info-item">
+              <span>Players</span>
+              <strong>{{ playerCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Bots</span>
+              <strong>{{ botCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Files Referenced</span>
+              <strong>{{ fileCount }}</strong>
+            </div>
+            <div class="info-item wide">
+              <span>Folder Name</span>
+              <strong>{{ folders }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Events</span>
+              <strong>{{ currentMatch.events.length }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Playback</span>
+              <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Raw ts Span</span>
+              <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Timeline</span>
+              <strong>{{ playbackModeLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Selected</span>
+              <strong>{{ activePlayers }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block compact-grid">
+          <el-switch v-model="showHumans" active-text="Humans" />
+          <el-switch v-model="showBots" active-text="Bots" />
+          <el-switch v-model="showTrails" active-text="Trails" />
+          <el-switch v-model="showEvents" active-text="Events" />
+        </section>
+
+        <section class="control-block">
+          <div class="block-header">
+            <label class="field-label">Players</label>
+            <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
+          </div>
+          <el-checkbox-group v-model="selectedPlayers" class="player-list">
+            <el-checkbox v-for="player in visiblePlayers" :key="player.id" :label="player.id">
+              <span class="player-option">
+                <span class="player-swatch" :style="{ backgroundColor: player.color }" />
+                <span>{{ player.label }}</span>
+                <span class="player-type">{{ player.type }}</span>
+              </span>
+            </el-checkbox>
+          </el-checkbox-group>
+        </section>
+
+        <section class="control-block">
+          <label class="field-label">Event Types</label>
+          <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
+            <el-checkbox v-for="eventName in eventFilters" :key="eventName" :label="eventName">
+              {{ eventName }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </section>
+
+        <section class="control-block">
+          <label class="field-label">Event Feed</label>
+          <div class="event-list">
+            <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
+              <span class="event-time">{{ formatTime(event.t) }}</span>
+              <span class="event-name">{{ event.event }}</span>
+              <span class="event-player">{{ playerLabel(event.playerId) }}</span>
+            </div>
+            <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
+          </div>
+        </section>
+      </el-aside>
+
+      <el-main class="stage-column">
+        <div ref="stageRef" class="stage-frame">
+          <canvas
+            ref="canvasRef"
+            class="replay-canvas"
+            :class="{ 'is-panning': isPanning }"
+            @wheel.prevent="handleCanvasWheel"
+            @pointerdown="handleCanvasPointerDown"
+            @pointermove="handleCanvasPointerMove"
+            @pointerup="handleCanvasPointerEnd"
+            @pointercancel="handleCanvasPointerEnd"
+            @lostpointercapture="handleCanvasPointerEnd"
+          />
+        </div>
+      </el-main>
+    </el-container>
   </main>
 </template>
