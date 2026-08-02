@@ -9,6 +9,8 @@ const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
   KilledByStorm: '#7c3aed',
   Loot: '#0f766e',
 };
+const HUMAN_MARKER_RADIUS = 7;
+const BOT_MARKER_SIZE = 8;
 
 export interface ReplayDrawOptions {
   canvas: HTMLCanvasElement;
@@ -198,13 +200,11 @@ function drawCurrentPlayers(
     }
 
     const point = toStagePoint(current, stage, viewport);
-    ctx.fillStyle = player.color;
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, player.type === 'bot' ? 5 : 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (player.type === 'bot') {
+      drawBotMarker(ctx, point.x, point.y, player.color);
+    } else {
+      drawHumanMarker(ctx, point.x, point.y, player.color);
+    }
 
     ctx.font = '12px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
@@ -214,6 +214,41 @@ function drawCurrentPlayers(
     ctx.fillStyle = '#ffffff';
     ctx.fillText(player.label, point.x + 16, point.y);
   }
+}
+
+function drawHumanMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, HUMAN_MARKER_RADIUS, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(x, y, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawBotMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - BOT_MARKER_SIZE);
+  ctx.lineTo(x + BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.lineTo(x - BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y + 2);
+  ctx.lineTo(x + 3, y + 2);
+  ctx.stroke();
 }
 
 function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
