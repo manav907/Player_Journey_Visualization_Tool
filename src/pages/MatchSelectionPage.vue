@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { Search, View } from '@element-plus/icons-vue';
+import { DataAnalysis, Search, View } from '@element-plus/icons-vue';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { ReplayMatch } from '../types/replay';
 
@@ -58,6 +58,10 @@ function openMatch(row: MatchTableRow): void {
   router.push({ name: 'match-detail', params: { matchId: row.id } });
 }
 
+function openHeatmap(): void {
+  router.push({ name: 'event-heatmap' });
+}
+
 function getReferencedFiles(match: ReplayMatch): string[] {
   if (match.source?.files?.length) {
     return match.source.files;
@@ -83,13 +87,16 @@ onMounted(() => {
           <label class="field-label">Match Selection</label>
           <strong>{{ matchRows.length }} matches available</strong>
         </div>
-        <el-input
-          v-model="searchQuery"
-          :prefix-icon="Search"
-          clearable
-          placeholder="Search match ID, referenced file, or area"
-          class="match-search"
-        />
+        <div class="match-browser-actions">
+          <el-input
+            v-model="searchQuery"
+            :prefix-icon="Search"
+            clearable
+            placeholder="Search match ID, referenced file, or area"
+            class="match-search"
+          />
+          <el-button :icon="DataAnalysis" @click="openHeatmap">Heatmap</el-button>
+        </div>
       </div>
 
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />

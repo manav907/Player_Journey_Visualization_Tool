@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import MatchSelectionPage from '../pages/MatchSelectionPage.vue';
 import MatchDetailPage from '../pages/MatchDetailPage.vue';
+import EventHeatmapPage from '../pages/EventHeatmapPage.vue';
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -18,6 +19,11 @@ export const router = createRouter({
       path: '/matches/:matchId',
       name: 'match-detail',
       component: MatchDetailPage,
+    },
+    {
+      path: '/heatmap',
+      name: 'event-heatmap',
+      component: EventHeatmapPage,
     },
     {
       path: '/:pathMatch(.*)*',
