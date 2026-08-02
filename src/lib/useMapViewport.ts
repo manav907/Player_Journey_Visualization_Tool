@@ -185,7 +185,7 @@ export function useMapViewport(options: UseMapViewportOptions) {
   }
 
   function maxScale(): number {
-    return options.maxScale ?? 8;
+    return options.maxScale ?? 32;
   }
 
   return {

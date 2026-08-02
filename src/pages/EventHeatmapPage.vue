@@ -55,8 +55,8 @@ const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
 const selectedEvents = ref<HeatmapEventName[]>([...heatmapEvents]);
 const selectedDayRange = ref<[number, number]>([0, 0]);
-const heatmapSize = ref(35);
-const heatmapBrightness = ref(80);
+const heatmapSize = ref(1);
+const heatmapBrightness = ref(100);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -287,7 +287,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, area: { left: number; top: numb
 
 function drawHeatmap(ctx: CanvasRenderingContext2D, area: { left: number; top: number; side: number }): void {
   const radius = Math.max(8, area.side * (heatmapSize.value / 1000));
-  const alpha = clamp(heatmapBrightness.value / 100, 0.1, 1.5);
+  const alpha = clamp(heatmapBrightness.value / 100, 0.01, 1.5);
   ctx.globalCompositeOperation = 'screen';
 
   for (const point of heatmapPoints.value) {
@@ -458,7 +458,7 @@ onBeforeUnmount(() => {
             <label class="field-label">Size</label>
             <span class="selected-count">{{ heatmapSize }}</span>
           </div>
-          <el-slider v-model="heatmapSize" :min="12" :max="90" :step="1" />
+          <el-slider v-model="heatmapSize" :min="1" :max="90" :step="1" />
         </section>
 
         <section class="control-block">
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
             <label class="field-label">Brightness</label>
             <span class="selected-count">{{ heatmapBrightness }}%</span>
           </div>
-          <el-slider v-model="heatmapBrightness" :min="10" :max="150" :step="5" />
+          <el-slider v-model="heatmapBrightness" :min="1" :max="150" :step="1" />
         </section>
 
         <section class="control-block match-info-block">
