@@ -293,8 +293,18 @@ function drawBotMarker(ctx: CanvasRenderingContext2D, x: number, y: number, colo
 }
 
 function drawEventMarker(ctx: CanvasRenderingContext2D, eventName: ReplayEventName, x: number, y: number, color: string): void {
+  if (eventName === 'Kill') {
+    drawKillMarker(ctx, x, y, color);
+    return;
+  }
+
   if (eventName === 'Killed') {
     drawKilledMarker(ctx, x, y, color);
+    return;
+  }
+
+  if (eventName === 'BotKill') {
+    drawBotKillMarker(ctx, x, y, color);
     return;
   }
 
@@ -312,6 +322,17 @@ function drawEventMarker(ctx: CanvasRenderingContext2D, eventName: ReplayEventNa
   ctx.stroke();
 }
 
+function drawKillMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.rect(x - EVENT_MARKER_SIZE / 2, y - EVENT_MARKER_SIZE / 2, EVENT_MARKER_SIZE, EVENT_MARKER_SIZE);
+  ctx.fill();
+  ctx.stroke();
+  drawMarkerPlus(ctx, x, y, 4.5);
+}
+
 function drawKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
   ctx.fillStyle = color;
   ctx.strokeStyle = '#ffffff';
@@ -321,6 +342,20 @@ function drawKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, c
   ctx.fill();
   ctx.stroke();
   drawMarkerX(ctx, x, y, 4.5);
+}
+
+function drawBotKillMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - BOT_MARKER_SIZE);
+  ctx.lineTo(x + BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.lineTo(x - BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  drawMarkerPlus(ctx, x, y + 2, 4);
 }
 
 function drawBotKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
@@ -337,8 +372,21 @@ function drawBotKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number
   drawMarkerX(ctx, x, y + 2, 4);
 }
 
+function drawMarkerPlus(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - size, y);
+  ctx.lineTo(x + size, y);
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x, y + size);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+}
+
 function drawMarkerX(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = '#111827';
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.beginPath();

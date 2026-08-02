@@ -515,6 +515,100 @@ body {
   gap: 8px;
 }
 
+.event-filter-option {
+  display: inline-grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.event-icon {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.event-icon::before,
+.event-icon::after {
+  position: absolute;
+  content: "";
+}
+
+.event-icon-kill::before {
+  inset: 2px;
+  background: #dc2626;
+  border: 2px solid #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.event-icon-kill::after,
+.event-icon-botkill::after {
+  inset: 3px;
+  background:
+    linear-gradient(transparent 40%, #111827 41%, #111827 59%, transparent 60%),
+    linear-gradient(90deg, transparent 40%, #111827 41%, #111827 59%, transparent 60%);
+}
+
+.event-icon-killed::before {
+  inset: 1px;
+  background:
+    linear-gradient(45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
+    linear-gradient(-45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
+    #7f1d1d;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.event-icon-botkill::before,
+.event-icon-botkilled::before {
+  inset: 1px;
+  background: #f59e0b;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 0 1px rgba(15, 23, 42, 0.35));
+}
+
+.event-icon-botkilled::before {
+  background:
+    linear-gradient(45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
+    linear-gradient(-45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
+    #b45309;
+}
+
+.event-icon-killedbystorm::before {
+  inset: 2px;
+  background: #7c3aed;
+  border: 2px solid #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+  transform: rotate(45deg);
+}
+
+.event-icon-loot::before {
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 8px;
+  background: #0f766e;
+  border: 2px solid #ffffff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.event-icon-loot::after {
+  left: 5px;
+  top: 1px;
+  width: 4px;
+  height: 4px;
+  border: 2px solid #ffffff;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
 .heatmap-event-option {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
@@ -546,7 +640,7 @@ body {
 
 .event-row {
   display: grid;
-  grid-template-columns: 48px minmax(70px, auto) minmax(0, 1fr);
+  grid-template-columns: 48px 16px minmax(70px, auto) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-height: 36px;

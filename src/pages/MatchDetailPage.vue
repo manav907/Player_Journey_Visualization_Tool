@@ -267,6 +267,10 @@ function playerLabel(playerId: string): string {
   return currentMatch.value?.players.find((player) => player.id === playerId)?.label ?? playerId;
 }
 
+function eventIconClass(eventName: ReplayEventName): string {
+  return `event-icon-${eventName.toLowerCase()}`;
+}
+
 function statsFor(playerId: string): ReplayEntityStats {
   return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
 }
@@ -577,6 +581,7 @@ onBeforeUnmount(() => {
               @click="seekToEvent(event)"
             >
               <span class="event-time">{{ formatTime(event.t) }}</span>
+              <span class="event-icon" :class="eventIconClass(event.event)" aria-hidden="true" />
               <span class="event-name">{{ event.event }}</span>
               <span class="event-player">{{ playerLabel(event.playerId) }}</span>
             </button>
@@ -619,7 +624,10 @@ onBeforeUnmount(() => {
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
-              {{ eventName }}
+              <span class="event-filter-option">
+                <span class="event-icon" :class="eventIconClass(eventName)" aria-hidden="true" />
+                <span>{{ eventName }}</span>
+              </span>
             </el-checkbox>
           </el-checkbox-group>
         </section>
