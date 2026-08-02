@@ -28,10 +28,7 @@ const showHumans = ref(true);
 const showBots = ref(true);
 const showTrails = ref(true);
 const showEvents = ref(true);
-const humanTrailPointLimit = ref(80);
-const botTrailPointLimit = ref(80);
-const humanEventPointLimit = ref(40);
-const botEventPointLimit = ref(40);
+const replayPointLimit = ref(80);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -161,14 +158,7 @@ function renderCanvas(): void {
     selectedEvents: selectedEventSet.value,
     showEvents: showEvents.value,
     showTrails: showTrails.value,
-    trailPointLimits: {
-      human: humanTrailPointLimit.value,
-      bot: botTrailPointLimit.value,
-    },
-    eventPointLimits: {
-      human: humanEventPointLimit.value,
-      bot: botEventPointLimit.value,
-    },
+    pointLimit: replayPointLimit.value,
     viewport: mapViewport.value,
   });
 }
@@ -251,10 +241,7 @@ watch(
     showHumans,
     showBots,
     showTrails,
-    humanTrailPointLimit,
-    botTrailPointLimit,
-    humanEventPointLimit,
-    botEventPointLimit,
+    replayPointLimit,
   ],
   () => {
     if (!isPlaying.value) {
@@ -416,31 +403,10 @@ onBeforeUnmount(() => {
           <div class="point-limit-controls">
             <div class="point-limit-row">
               <div class="block-header">
-                <span>Human Trails</span>
-                <span class="selected-count">{{ humanTrailPointLimit }}</span>
+                <span>Trails and Events</span>
+                <span class="selected-count">{{ replayPointLimit }}</span>
               </div>
-              <el-slider v-model="humanTrailPointLimit" :min="0" :max="250" :step="1" />
-            </div>
-            <div class="point-limit-row">
-              <div class="block-header">
-                <span>Bot Trails</span>
-                <span class="selected-count">{{ botTrailPointLimit }}</span>
-              </div>
-              <el-slider v-model="botTrailPointLimit" :min="0" :max="250" :step="1" />
-            </div>
-            <div class="point-limit-row">
-              <div class="block-header">
-                <span>Human Events</span>
-                <span class="selected-count">{{ humanEventPointLimit }}</span>
-              </div>
-              <el-slider v-model="humanEventPointLimit" :min="0" :max="250" :step="1" />
-            </div>
-            <div class="point-limit-row">
-              <div class="block-header">
-                <span>Bot Events</span>
-                <span class="selected-count">{{ botEventPointLimit }}</span>
-              </div>
-              <el-slider v-model="botEventPointLimit" :min="0" :max="250" :step="1" />
+              <el-slider v-model="replayPointLimit" :min="0" :max="250" :step="1" />
             </div>
           </div>
         </section>
