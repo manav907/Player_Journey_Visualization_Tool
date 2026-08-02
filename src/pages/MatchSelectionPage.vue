@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { DataAnalysis, Search, View } from '@element-plus/icons-vue';
+import { DataAnalysis, Search, User, View } from '@element-plus/icons-vue';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { ReplayMatch } from '../types/replay';
 
@@ -62,6 +62,10 @@ function openHeatmap(): void {
   router.push({ name: 'event-heatmap' });
 }
 
+function openPlayerStats(): void {
+  router.push({ name: 'player-stats' });
+}
+
 function getReferencedFiles(match: ReplayMatch): string[] {
   if (match.source?.files?.length) {
     return match.source.files;
@@ -95,6 +99,7 @@ onMounted(() => {
             placeholder="Search match ID, referenced file, or area"
             class="match-search"
           />
+          <el-button :icon="User" @click="openPlayerStats">Player Stats</el-button>
           <el-button :icon="DataAnalysis" @click="openHeatmap">Heatmap</el-button>
         </div>
       </div>
