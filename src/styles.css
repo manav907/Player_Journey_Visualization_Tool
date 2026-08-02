@@ -526,74 +526,76 @@ body {
 .event-icon {
   position: relative;
   display: inline-block;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
 }
 
-.event-icon::before,
-.event-icon::after {
+.event-icon-shape,
+.event-icon-glyph {
   position: absolute;
-  content: "";
 }
 
-.event-icon-kill::before {
-  inset: 2px;
-  background: #dc2626;
+.event-icon-shape {
+  inset: 0;
+  background: #64748b;
   border: 2px solid #ffffff;
   border-radius: 3px;
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
 }
 
-.event-icon-kill::after,
-.event-icon-botkill::after {
-  inset: 3px;
-  background:
-    linear-gradient(transparent 40%, #111827 41%, #111827 59%, transparent 60%),
-    linear-gradient(90deg, transparent 40%, #111827 41%, #111827 59%, transparent 60%);
+.event-icon-glyph {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #111827;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
 }
 
-.event-icon-killed::before {
-  inset: 1px;
-  background:
-    linear-gradient(45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
-    linear-gradient(-45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
-    #7f1d1d;
-  border: 2px solid #ffffff;
+.event-icon-kill .event-icon-shape {
+  background: #dc2626;
+}
+
+.event-icon-killed .event-icon-shape {
+  background: #7f1d1d;
   border-radius: 999px;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
 }
 
-.event-icon-botkill::before,
-.event-icon-botkilled::before {
-  inset: 1px;
+.event-icon-botkill .event-icon-shape,
+.event-icon-botkilled .event-icon-shape {
   background: #f59e0b;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  filter: drop-shadow(0 0 1px rgba(15, 23, 42, 0.35));
 }
 
-.event-icon-botkilled::before {
-  background:
-    linear-gradient(45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
-    linear-gradient(-45deg, transparent 44%, #111827 45%, #111827 56%, transparent 57%),
-    #b45309;
-}
-
-.event-icon-killedbystorm::before {
+.event-icon-botkill .event-icon-shape::after,
+.event-icon-botkilled .event-icon-shape::after {
+  position: absolute;
   inset: 2px;
+  background: inherit;
+  content: "";
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.event-icon-botkill .event-icon-glyph,
+.event-icon-botkilled .event-icon-glyph {
+  padding-top: 3px;
+}
+
+.event-icon-botkilled .event-icon-shape {
+  background: #b45309;
+}
+
+.event-icon-killedbystorm .event-icon-shape {
+  inset: 1px;
   background: #7c3aed;
-  border: 2px solid #ffffff;
   border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
   transform: rotate(45deg);
 }
 
-.event-icon-loot::before {
-  inset: 2px;
+.event-icon-loot .event-icon-shape {
   background: #0f766e;
-  border: 2px solid #ffffff;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
 }
 
 .heatmap-event-option {

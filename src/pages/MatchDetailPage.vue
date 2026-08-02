@@ -271,6 +271,18 @@ function eventIconClass(eventName: ReplayEventName): string {
   return `event-icon-${eventName.toLowerCase()}`;
 }
 
+function eventIconGlyph(eventName: ReplayEventName): string {
+  if (eventName === 'Kill' || eventName === 'BotKill') {
+    return '+';
+  }
+
+  if (eventName === 'Killed' || eventName === 'BotKilled') {
+    return 'X';
+  }
+
+  return '';
+}
+
 function statsFor(playerId: string): ReplayEntityStats {
   return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
 }
@@ -581,7 +593,10 @@ onBeforeUnmount(() => {
               @click="seekToEvent(event)"
             >
               <span class="event-time">{{ formatTime(event.t) }}</span>
-              <span class="event-icon" :class="eventIconClass(event.event)" aria-hidden="true" />
+              <span class="event-icon" :class="eventIconClass(event.event)" aria-hidden="true">
+                <span class="event-icon-shape" />
+                <span v-if="eventIconGlyph(event.event)" class="event-icon-glyph">{{ eventIconGlyph(event.event) }}</span>
+              </span>
               <span class="event-name">{{ event.event }}</span>
               <span class="event-player">{{ playerLabel(event.playerId) }}</span>
             </button>
@@ -625,7 +640,10 @@ onBeforeUnmount(() => {
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
               <span class="event-filter-option">
-                <span class="event-icon" :class="eventIconClass(eventName)" aria-hidden="true" />
+                <span class="event-icon" :class="eventIconClass(eventName)" aria-hidden="true">
+                  <span class="event-icon-shape" />
+                  <span v-if="eventIconGlyph(eventName)" class="event-icon-glyph">{{ eventIconGlyph(eventName) }}</span>
+                </span>
                 <span>{{ eventName }}</span>
               </span>
             </el-checkbox>
