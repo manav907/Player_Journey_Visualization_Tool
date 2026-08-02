@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
+import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -439,11 +440,17 @@ onBeforeUnmount(() => {
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
-              <span class="heatmap-event-option">
-                <ReplayIcon :event-name="eventName" />
-                <span>{{ eventName }}</span>
-                <span class="player-type">{{ eventCounts[eventName] }}</span>
-              </span>
+              <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                <template #content>
+                  <ReplayEventHelpTooltip :event-name="eventName" />
+                </template>
+
+                <span class="heatmap-event-option">
+                  <ReplayIcon :event-name="eventName" />
+                  <span>{{ eventName }}</span>
+                  <span class="player-type">{{ eventCounts[eventName] }}</span>
+                </span>
+              </el-tooltip>
             </el-checkbox>
           </el-checkbox-group>
         </section>

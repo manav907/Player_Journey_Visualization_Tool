@@ -3,13 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
+import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import {
   drawReplay,
   getReplayInteractionTarget,
   type ReplayEntityStats,
   type ReplayInteractionTarget,
 } from '../lib/replayRenderer';
-import { REPLAY_EVENT_ICON_NAMES } from '../lib/replayIconStyles';
+import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
@@ -20,7 +21,7 @@ const mapSources: Record<MapId, string> = {
   Lockdown: new URL('../assets/minimaps/Lockdown_Minimap.jpg', import.meta.url).href,
 };
 
-const eventFilters: ReplayEventName[] = [...REPLAY_EVENT_ICON_NAMES];
+const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
 const defaultReplayPointLimit = 5;
 const maxReplayPointLimit = 125;
 
@@ -271,6 +272,10 @@ function playerLabel(playerId: string): string {
 
 function statsFor(playerId: string): ReplayEntityStats {
   return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
+}
+
+function asReplayIconEventName(eventName: ReplayEventName): ReplayIconEventName {
+  return eventName as ReplayIconEventName;
 }
 
 function seekToEvent(event: ReplayEvent): void {
@@ -571,18 +576,28 @@ onBeforeUnmount(() => {
         <section class="control-block event-feed-block">
           <label class="field-label">Event Feed</label>
           <div class="event-list">
-            <button
+            <el-tooltip
               v-for="event in eventFeed"
               :key="`${event.playerId}-${event.t}-${event.event}`"
-              type="button"
-              class="event-row event-row-button"
-              @click="seekToEvent(event)"
+              placement="left"
+              :show-after="180"
+              popper-class="event-help-tooltip-popper"
             >
-              <span class="event-time">{{ formatTime(event.t) }}</span>
-              <ReplayIcon :event-name="event.event" />
-              <span class="event-name">{{ event.event }}</span>
-              <span class="event-player">{{ playerLabel(event.playerId) }}</span>
-            </button>
+              <template #content>
+                <ReplayEventHelpTooltip :event-name="asReplayIconEventName(event.event)" />
+              </template>
+
+              <button
+                type="button"
+                class="event-row event-row-button"
+                @click="seekToEvent(event)"
+              >
+                <span class="event-time">{{ formatTime(event.t) }}</span>
+                <ReplayIcon :event-name="asReplayIconEventName(event.event)" />
+                <span class="event-name">{{ event.event }}</span>
+                <span class="event-player">{{ playerLabel(event.playerId) }}</span>
+              </button>
+            </el-tooltip>
             <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
           </div>
         </section>
@@ -622,10 +637,16 @@ onBeforeUnmount(() => {
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
-              <span class="event-filter-option">
-                <ReplayIcon :event-name="eventName" />
-                <span>{{ eventName }}</span>
-              </span>
+              <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                <template #content>
+                  <ReplayEventHelpTooltip :event-name="eventName" />
+                </template>
+
+                <span class="event-filter-option">
+                  <ReplayIcon :event-name="eventName" />
+                  <span>{{ eventName }}</span>
+                </span>
+              </el-tooltip>
             </el-checkbox>
           </el-checkbox-group>
         </section>
