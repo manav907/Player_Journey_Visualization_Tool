@@ -391,13 +391,15 @@ body {
   min-height: 0;
 }
 
-.replay-canvas {
+.replay-canvas,
+.heatmap-canvas {
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
-.replay-canvas.is-panning {
+.replay-canvas.is-panning,
+.heatmap-canvas.is-panning {
   cursor: grabbing;
 }
 

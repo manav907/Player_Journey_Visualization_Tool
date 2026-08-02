@@ -1,4 +1,5 @@
 import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
+import type { MapViewport } from './useMapViewport';
 
 const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
 const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
@@ -24,11 +25,7 @@ export interface ReplayDrawOptions {
   viewport?: ReplayViewport;
 }
 
-export interface ReplayViewport {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-}
+export type ReplayViewport = MapViewport;
 
 export function drawReplay(options: ReplayDrawOptions): void {
   const canvas = options.canvas;

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
+import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
@@ -62,6 +63,23 @@ const mapImage = ref<HTMLImageElement | undefined>();
 
 let renderFrame = 0;
 let resizeObserver: ResizeObserver | undefined;
+
+const {
+  viewport: mapViewport,
+  isPanning,
+  resetViewport: resetMapViewport,
+  handleResize: handleMapResize,
+  handleWheel: handleCanvasWheel,
+  handlePointerDown: handleCanvasPointerDown,
+  handlePointerMove: handleCanvasPointerMove,
+  handlePointerEnd: handleCanvasPointerEnd,
+  clearPointerState,
+} = useMapViewport({
+  canvasRef,
+  onChange: renderCanvas,
+  padding: 0,
+  minSide: 280,
+});
 
 const mapOptions = computed(() => {
   const options = new Map<MapId, string>();
@@ -173,6 +191,7 @@ watch(
 );
 
 watch(selectedMap, (mapId) => {
+  resetMapViewport();
   if (!mapId) {
     mapImage.value = undefined;
     queueRender();
@@ -218,45 +237,62 @@ function renderCanvas(): void {
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, width, height);
 
+  const stage = getMapStage(canvas, { padding: 0, minSide: 280 });
+  const mapArea = {
+    left: stage.left + mapViewport.value.offsetX,
+    top: stage.top + mapViewport.value.offsetY,
+    side: stage.side * mapViewport.value.scale,
+  };
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(stage.left, stage.top, stage.side, stage.side);
+  ctx.clip();
+
   if (mapImage.value?.complete && mapImage.value.naturalWidth > 0) {
-    ctx.drawImage(mapImage.value, 0, 0, width, height);
+    ctx.drawImage(mapImage.value, mapArea.left, mapArea.top, mapArea.side, mapArea.side);
   } else {
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(mapArea.left, mapArea.top, mapArea.side, mapArea.side);
   }
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-  ctx.fillRect(0, 0, width, height);
-  drawGrid(ctx, width, height);
-  drawHeatmap(ctx, width, height);
+  ctx.fillRect(mapArea.left, mapArea.top, mapArea.side, mapArea.side);
+  drawGrid(ctx, mapArea);
+  drawHeatmap(ctx, mapArea);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(stage.left, stage.top, stage.side, stage.side);
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+function drawGrid(ctx: CanvasRenderingContext2D, area: { left: number; top: number; side: number }): void {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.lineWidth = 1;
   for (let i = 1; i < 4; i += 1) {
-    const x = (width / 4) * i;
+    const x = area.left + (area.side / 4) * i;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
+    ctx.moveTo(x, area.top);
+    ctx.lineTo(x, area.top + area.side);
     ctx.stroke();
 
-    const y = (height / 4) * i;
+    const y = area.top + (area.side / 4) * i;
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
+    ctx.moveTo(area.left, y);
+    ctx.lineTo(area.left + area.side, y);
     ctx.stroke();
   }
 }
 
-function drawHeatmap(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const radius = Math.max(8, Math.min(width, height) * (heatmapSize.value / 1000));
+function drawHeatmap(ctx: CanvasRenderingContext2D, area: { left: number; top: number; side: number }): void {
+  const radius = Math.max(8, area.side * (heatmapSize.value / 1000));
   const alpha = clamp(heatmapBrightness.value / 100, 0.1, 1.5);
   ctx.globalCompositeOperation = 'screen';
 
   for (const point of heatmapPoints.value) {
-    const x = (point.px / 1024) * width;
-    const y = (point.py / 1024) * height;
+    const x = area.left + (point.px / 1024) * area.side;
+    const y = area.top + (point.py / 1024) * area.side;
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
     gradient.addColorStop(0, withAlpha(heatmapColors[point.event], 0.8 * alpha));
     gradient.addColorStop(0.45, withAlpha(heatmapColors[point.event], 0.34 * alpha));
@@ -337,7 +373,7 @@ onMounted(async () => {
   await nextTick();
 
   if (stageRef.value) {
-    resizeObserver = new ResizeObserver(queueRender);
+    resizeObserver = new ResizeObserver(handleMapResize);
     resizeObserver.observe(stageRef.value);
   }
 
@@ -345,6 +381,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  clearPointerState();
   cancelAnimationFrame(renderFrame);
   resizeObserver?.disconnect();
 });
@@ -354,7 +391,17 @@ onBeforeUnmount(() => {
   <main class="heatmap-page">
     <section class="heatmap-stage-column">
       <div ref="stageRef" class="heatmap-stage-frame">
-        <canvas ref="canvasRef" class="heatmap-canvas" />
+        <canvas
+          ref="canvasRef"
+          class="heatmap-canvas"
+          :class="{ 'is-panning': isPanning }"
+          @wheel.prevent="handleCanvasWheel"
+          @pointerdown="handleCanvasPointerDown"
+          @pointermove="handleCanvasPointerMove"
+          @pointerup="handleCanvasPointerEnd"
+          @pointercancel="handleCanvasPointerEnd"
+          @lostpointercapture="handleCanvasPointerEnd"
+        />
       </div>
     </section>
 
