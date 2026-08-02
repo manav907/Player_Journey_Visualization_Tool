@@ -6,12 +6,12 @@ import { useReplayDataset } from '../lib/useReplayDataset';
 import type { ReplayMatch } from '../types/replay';
 
 interface MatchTableRow {
-  match: ReplayMatch;
   id: string;
+  entityCount: number;
   playerCount: number;
   botCount: number;
   fileCount: number;
-  folders: string;
+  referencedFiles: string;
   area: string;
 }
 
@@ -20,15 +20,20 @@ const { matches, loading, error, loadDataset } = useReplayDataset();
 const searchQuery = ref('');
 
 const matchRows = computed<MatchTableRow[]>(() =>
-  matches.value.map((match) => ({
-    match,
-    id: match.id,
-    playerCount: match.playerCount ?? match.players.filter((player) => player.type === 'human').length,
-    botCount: match.botCount ?? match.players.filter((player) => player.type === 'bot').length,
-    fileCount: match.source?.fileCount ?? match.players.length,
-    folders: match.source?.folders.join(', ') || match.date,
-    area: match.area ?? match.mapLabel,
-  })),
+  matches.value.map((match) => {
+    const playerCount = match.playerCount ?? match.players.filter((player) => player.type === 'human').length;
+    const botCount = match.botCount ?? match.players.filter((player) => player.type === 'bot').length;
+
+    return {
+      id: match.id,
+      entityCount: playerCount + botCount,
+      playerCount,
+      botCount,
+      fileCount: match.source?.fileCount ?? match.players.length,
+      referencedFiles: getReferencedFiles(match).join(', '),
+      area: match.area ?? match.mapLabel,
+    };
+  }),
 );
 
 const filteredRows = computed(() => {
@@ -41,12 +46,24 @@ const filteredRows = computed(() => {
     (row) =>
       row.id.toLowerCase().includes(query) ||
       row.area.toLowerCase().includes(query) ||
-      row.folders.toLowerCase().includes(query),
+      row.referencedFiles.toLowerCase().includes(query),
   );
 });
 
 function openMatch(row: MatchTableRow): void {
   router.push({ name: 'match-detail', params: { matchId: row.id } });
+}
+
+function getReferencedFiles(match: ReplayMatch): string[] {
+  if (match.source?.files?.length) {
+    return match.source.files;
+  }
+
+  if (match.source?.folders.length) {
+    return match.source.folders;
+  }
+
+  return match.date ? [match.date] : [];
 }
 
 onMounted(() => {
@@ -66,7 +83,7 @@ onMounted(() => {
           v-model="searchQuery"
           :prefix-icon="Search"
           clearable
-          placeholder="Search match ID, folder, or area"
+          placeholder="Search match ID, referenced file, or area"
           class="match-search"
         />
       </div>
@@ -84,10 +101,11 @@ onMounted(() => {
         @row-click="openMatch"
       >
         <el-table-column prop="id" label="Match ID" min-width="330" show-overflow-tooltip />
+        <el-table-column prop="entityCount" label="Entities" width="100" sortable />
         <el-table-column prop="playerCount" label="Players" width="90" sortable />
         <el-table-column prop="botCount" label="Bots" width="80" sortable />
         <el-table-column prop="fileCount" label="Files Referenced" width="150" sortable />
-        <el-table-column prop="folders" label="Folder Name" min-width="170" show-overflow-tooltip />
+        <el-table-column prop="referencedFiles" label="Referenced Files" min-width="260" show-overflow-tooltip />
         <el-table-column prop="area" label="Area" width="150" show-overflow-tooltip />
         <el-table-column label="" width="92" fixed="right">
           <template #default="{ row }">
