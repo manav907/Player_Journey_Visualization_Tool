@@ -430,16 +430,24 @@ onBeforeUnmount(() => {
     </el-empty>
     <el-empty v-else-if="loading" description="Loading match..." class="page-empty" />
 
-    <el-container v-else-if="currentMatch" class="workspace match-workspace">
-      <el-aside width="360px" class="side-panel replay-side-panel">
-        <section class="control-block match-side-header">
-          <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
-          <div>
-            <label class="field-label">Match</label>
-            <strong>{{ matchId }}</strong>
-          </div>
-        </section>
+    <div v-else-if="currentMatch" class="match-workspace">
+      <section class="stage-column">
+        <div ref="stageRef" class="stage-frame">
+          <canvas
+            ref="canvasRef"
+            class="replay-canvas"
+            :class="{ 'is-panning': isPanning }"
+            @wheel.prevent="handleCanvasWheel"
+            @pointerdown="handleCanvasPointerDown"
+            @pointermove="handleCanvasPointerMove"
+            @pointerup="handleCanvasPointerEnd"
+            @pointercancel="handleCanvasPointerEnd"
+            @lostpointercapture="handleCanvasPointerEnd"
+          />
+        </div>
+      </section>
 
+      <aside class="replay-panel time-panel">
         <section class="control-block">
           <label class="field-label">Timeline</label>
           <div class="timeline side-timeline">
@@ -463,6 +471,28 @@ onBeforeUnmount(() => {
               :format-tooltip="formatTime"
               class="timeline-slider"
             />
+          </div>
+        </section>
+
+        <section class="control-block">
+          <label class="field-label">Event Feed</label>
+          <div class="event-list">
+            <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
+              <span class="event-time">{{ formatTime(event.t) }}</span>
+              <span class="event-name">{{ event.event }}</span>
+              <span class="event-player">{{ playerLabel(event.playerId) }}</span>
+            </div>
+            <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
+          </div>
+        </section>
+      </aside>
+
+      <aside class="replay-panel meta-panel">
+        <section class="control-block match-side-header">
+          <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
+          <div>
+            <label class="field-label">Match</label>
+            <strong>{{ matchId }}</strong>
           </div>
         </section>
 
@@ -543,35 +573,7 @@ onBeforeUnmount(() => {
             </el-checkbox>
           </el-checkbox-group>
         </section>
-
-        <section class="control-block">
-          <label class="field-label">Event Feed</label>
-          <div class="event-list">
-            <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
-              <span class="event-time">{{ formatTime(event.t) }}</span>
-              <span class="event-name">{{ event.event }}</span>
-              <span class="event-player">{{ playerLabel(event.playerId) }}</span>
-            </div>
-            <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
-          </div>
-        </section>
-      </el-aside>
-
-      <el-main class="stage-column">
-        <div ref="stageRef" class="stage-frame">
-          <canvas
-            ref="canvasRef"
-            class="replay-canvas"
-            :class="{ 'is-panning': isPanning }"
-            @wheel.prevent="handleCanvasWheel"
-            @pointerdown="handleCanvasPointerDown"
-            @pointermove="handleCanvasPointerMove"
-            @pointerup="handleCanvasPointerEnd"
-            @pointercancel="handleCanvasPointerEnd"
-            @lostpointercapture="handleCanvasPointerEnd"
-          />
-        </div>
-      </el-main>
-    </el-container>
+      </aside>
+    </div>
   </main>
 </template>

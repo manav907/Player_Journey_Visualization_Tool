@@ -124,21 +124,31 @@ body {
   white-space: nowrap;
 }
 
-.workspace {
-  height: 100vh;
-  min-height: 620px;
-}
-
-.match-detail-page .workspace {
+.match-workspace {
+  display: grid;
+  grid-template-columns: minmax(420px, 1fr) minmax(280px, 320px) minmax(300px, 340px);
+  grid-template-areas: "map time meta";
   height: 100vh;
   min-height: 0;
+  overflow: hidden;
+  background: #e3e7ee;
 }
 
-.side-panel {
+.replay-panel {
+  min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 14px;
   background: #f8fafc;
-  border-right: 1px solid #d7dde6;
+  border-left: 1px solid #d7dde6;
+}
+
+.time-panel {
+  grid-area: time;
+}
+
+.meta-panel {
+  grid-area: meta;
 }
 
 .match-side-header {
@@ -230,14 +240,20 @@ body {
 }
 
 .stage-column {
+  grid-area: map;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  place-items: center;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: 8px;
   background: #e3e7ee;
 }
 
 .stage-frame {
+  width: min(100%, calc(100vh - 16px));
+  aspect-ratio: 1 / 1;
   min-height: 0;
   border: 1px solid #c9d0da;
   background: #0f172a;
@@ -350,28 +366,42 @@ body {
     overflow: visible;
   }
 
-  .workspace {
-    display: block;
+  .match-workspace {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "map"
+      "time"
+      "meta";
     height: auto;
-    min-height: 0;
+    min-height: 100vh;
+    overflow: visible;
   }
 
-  .side-panel {
-    width: 100% !important;
+  .replay-panel {
     border: 0;
     border-bottom: 1px solid #d7dde6;
   }
 
   .stage-column {
-    min-height: 70vh;
+    min-height: 0;
   }
 
   .stage-frame {
-    min-height: 560px;
+    width: min(100%, calc(100vw - 16px));
   }
 
   .info-item.wide {
     grid-column: span 2;
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .match-workspace {
+    grid-template-columns: minmax(420px, 1fr) minmax(320px, 360px);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "map time"
+      "map meta";
   }
 }
 
@@ -406,6 +436,6 @@ body {
   }
 
   .stage-frame {
-    min-height: 420px;
+    width: min(100%, calc(100vw - 16px));
   }
 }
