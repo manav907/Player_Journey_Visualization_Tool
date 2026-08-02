@@ -336,6 +336,14 @@ body {
   gap: 10px;
 }
 
+.timeline-clock {
+  min-width: 104px;
+  color: #475569;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
 .timeline-slider {
   min-width: 180px;
 }

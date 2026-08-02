@@ -123,16 +123,17 @@ function togglePlayback(): void {
     return;
   }
 
-  if (currentTime.value >= match.durationMs) {
-    currentTime.value = 0;
+  if (isPlaying.value) {
+    stopPlayback();
+  } else {
+    startPlayback();
   }
-
-  isPlaying.value = !isPlaying.value;
 }
 
 function resetPlayback(): void {
+  stopPlayback();
   currentTime.value = 0;
-  isPlaying.value = false;
+  queueRender();
 }
 
 function selectAllPlayers(): void {
@@ -176,7 +177,7 @@ watch(
     }
 
     currentTime.value = 0;
-    isPlaying.value = false;
+    stopPlayback();
     selectedPlayers.value = match.players.map((player) => player.id);
     loadMapImage(match);
     queueRender();
@@ -186,17 +187,37 @@ watch(
 
 watch(
   [currentTime, selectedPlayers, selectedEvents, showEvents, showHumans, showBots, showTrails],
-  () => queueRender(),
+  () => {
+    if (!isPlaying.value) {
+      queueRender();
+    }
+  },
   { deep: true },
 );
 
-watch(isPlaying, (playing) => {
-  cancelAnimationFrame(animationFrame);
-  lastTick = 0;
-  if (playing) {
-    animationFrame = requestAnimationFrame(tick);
+function startPlayback(): void {
+  const match = currentMatch.value;
+  if (!match || match.durationMs <= 0) {
+    return;
   }
-});
+
+  cancelAnimationFrame(animationFrame);
+  if (currentTime.value >= match.durationMs) {
+    currentTime.value = 0;
+  }
+
+  isPlaying.value = true;
+  lastTick = performance.now();
+  renderCanvas();
+  animationFrame = requestAnimationFrame(tick);
+}
+
+function stopPlayback(): void {
+  cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
+  lastTick = 0;
+  isPlaying.value = false;
+}
 
 function tick(timestamp: number): void {
   const match = currentMatch.value;
@@ -204,16 +225,14 @@ function tick(timestamp: number): void {
     return;
   }
 
-  if (!lastTick) {
-    lastTick = timestamp;
-  }
-
-  const elapsed = (timestamp - lastTick) * playbackSpeed.value;
+  const elapsed = Math.max(0, timestamp - lastTick) * Number(playbackSpeed.value || 1);
   lastTick = timestamp;
-  currentTime.value = Math.min(match.durationMs, currentTime.value + elapsed);
+  const nextTime = Math.min(match.durationMs, currentTime.value + elapsed);
+  currentTime.value = nextTime;
+  renderCanvas();
 
-  if (currentTime.value >= match.durationMs) {
-    isPlaying.value = false;
+  if (nextTime >= match.durationMs) {
+    stopPlayback();
     return;
   }
 
@@ -233,7 +252,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(animationFrame);
+  stopPlayback();
   cancelAnimationFrame(renderFrame);
   resizeObserver?.disconnect();
 });
@@ -347,12 +366,13 @@ onBeforeUnmount(() => {
               />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
               <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4]" />
+              <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
             </div>
             <el-slider
               v-model="currentTime"
               :min="0"
               :max="currentMatch.durationMs"
-              :step="500"
+              :step="100"
               :format-tooltip="formatTime"
               class="timeline-slider"
             />
