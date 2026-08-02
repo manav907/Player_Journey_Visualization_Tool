@@ -2,6 +2,7 @@ import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay'
 import type { MapViewport } from './useMapViewport';
 
 const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
+const DEATH_EVENTS = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
 const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
   Kill: '#dc2626',
   Killed: '#7f1d1d',
@@ -203,8 +204,10 @@ function drawCurrentPlayers(
   stage: { left: number; top: number; side: number },
   viewport: ReplayViewport,
 ): void {
+  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+
   for (const player of options.match.players) {
-    if (!options.selectedPlayerIds.has(player.id)) {
+    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
       continue;
     }
 
@@ -270,6 +273,18 @@ function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime
   return events
     .filter((event) => event.playerId === playerId && POSITION_EVENTS.has(event.event) && event.t <= currentTime)
     .sort(compareReplayEvents);
+}
+
+function getDeadPlayerIds(events: ReplayEvent[], currentTime: number): Set<string> {
+  const deadPlayerIds = new Set<string>();
+
+  for (const event of events) {
+    if (event.t <= currentTime && DEATH_EVENTS.has(event.event)) {
+      deadPlayerIds.add(event.playerId);
+    }
+  }
+
+  return deadPlayerIds;
 }
 
 function toStagePoint(
