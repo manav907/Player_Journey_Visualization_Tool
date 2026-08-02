@@ -160,7 +160,10 @@ body {
 
 .match-workspace {
   display: grid;
-  grid-template-columns: minmax(420px, 1fr) minmax(280px, 320px) minmax(300px, 340px);
+  grid-template-columns:
+    minmax(420px, min(calc(100vh - 16px), calc(100vw - 580px)))
+    minmax(280px, 1fr)
+    minmax(300px, 1fr);
   grid-template-areas: "map time meta";
   height: 100vh;
   min-height: 0;
@@ -179,6 +182,9 @@ body {
 
 .time-panel {
   grid-area: time;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .meta-panel {
@@ -378,6 +384,20 @@ body {
   gap: 8px;
 }
 
+.event-feed-block {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.event-feed-block .event-list {
+  min-height: 0;
+  overflow: auto;
+  align-content: start;
+  padding-right: 2px;
+}
+
 .event-row {
   display: grid;
   grid-template-columns: 48px minmax(70px, auto) minmax(0, 1fr);
@@ -450,6 +470,10 @@ body {
     border-bottom: 1px solid #d7dde6;
   }
 
+  .time-panel {
+    height: min(560px, calc(100vh - 16px));
+  }
+
   .stage-column {
     min-height: 0;
   }
@@ -465,7 +489,7 @@ body {
 
 @media (min-width: 1101px) and (max-width: 1500px) {
   .match-workspace {
-    grid-template-columns: minmax(420px, 1fr) minmax(320px, 360px);
+    grid-template-columns: minmax(420px, min(calc(100vh - 16px), calc(100vw - 360px))) minmax(320px, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       "map time"

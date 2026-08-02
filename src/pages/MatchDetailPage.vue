@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section class="control-block">
+        <section class="control-block event-feed-block">
           <label class="field-label">Event Feed</label>
           <div class="event-list">
             <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
