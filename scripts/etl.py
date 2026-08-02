@@ -15,6 +15,9 @@ MAP_CONFIGS = {
 
 POSITION_EVENTS = {"Position", "BotPosition"}
 EVENT_COLORS = ["#0f766e", "#2563eb", "#be185d", "#d97706", "#64748b", "#7c3aed", "#0891b2"]
+PLAYBACK_MS_PER_EVENT = 500
+MIN_PLAYBACK_DURATION_MS = 30_000
+MAX_PLAYBACK_DURATION_MS = 180_000
 
 
 def parse_args() -> argparse.Namespace:
@@ -53,7 +56,7 @@ def main() -> None:
         except Exception:
             continue
 
-        for row in table.to_pylist():
+        for row_index, row in enumerate(table.to_pylist()):
             match_id = str(row.get("match_id", ""))
             map_id = str(row.get("map_id", ""))
             user_id = str(row.get("user_id", ""))
@@ -78,6 +81,7 @@ def main() -> None:
                     "mapId": map_id,
                     "sourceFile": file_path.name,
                     "sourceFolder": file_path.parent.name,
+                    "rowIndex": row_index,
                 }
             )
 
@@ -136,8 +140,10 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         if not rows:
             continue
 
-        rows.sort(key=lambda row: row["rawTs"])
+        rows.sort(key=lambda row: (row["rawTs"], row["sourceFolder"], row["sourceFile"], row["rowIndex"]))
         base_ts = rows[0]["rawTs"]
+        raw_duration = max(row["rawTs"] for row in rows) - base_ts
+        playback_duration = normalized_playback_duration(len(rows))
         map_id = rows[0]["mapId"]
         player_ids = sorted({row["playerId"] for row in rows})
         players = [build_player(player_id, offset) for offset, player_id in enumerate(player_ids)]
@@ -147,10 +153,12 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         source_folders = sorted({row["sourceFolder"] for row in rows})
         events = []
 
-        for row in rows:
+        for sequence_index, row in enumerate(rows):
             events.append(
                 {
-                    "t": max(0, row["rawTs"] - base_ts),
+                    "t": normalized_playback_time(sequence_index, len(rows), playback_duration),
+                    "rawT": max(0, row["rawTs"] - base_ts),
+                    "sequence": sequence_index,
                     "playerId": row["playerId"],
                     "event": row["event"],
                     "x": row["x"],
@@ -160,7 +168,6 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
                 }
             )
 
-        duration = max((event["t"] for event in events), default=0)
         matches.append(
             {
                 "id": match_id,
@@ -175,7 +182,15 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
                     "folders": source_folders,
                     "files": source_files,
                 },
-                "durationMs": duration,
+                "durationMs": playback_duration,
+                "playback": {
+                    "mode": "normalized-sequence",
+                    "rawDurationMs": raw_duration,
+                    "durationMs": playback_duration,
+                    "eventCount": len(events),
+                    "msPerEvent": PLAYBACK_MS_PER_EVENT,
+                    "note": "Playback uses timestamp-sorted event order, then normalizes spacing so compressed raw timestamps do not control replay duration.",
+                },
                 "bounds": MAP_CONFIGS[map_id],
                 "players": players,
                 "events": events,
@@ -183,6 +198,21 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         )
 
     return matches
+
+
+def normalized_playback_duration(event_count: int) -> int:
+    if event_count <= 1:
+        return 0
+
+    duration = (event_count - 1) * PLAYBACK_MS_PER_EVENT
+    return max(MIN_PLAYBACK_DURATION_MS, min(MAX_PLAYBACK_DURATION_MS, duration))
+
+
+def normalized_playback_time(sequence_index: int, event_count: int, duration: int) -> int:
+    if event_count <= 1 or duration <= 0:
+        return 0
+
+    return round((sequence_index / (event_count - 1)) * duration)
 
 
 def build_player(player_id: str, offset: int) -> dict[str, str]:

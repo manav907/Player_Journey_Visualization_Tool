@@ -45,6 +45,10 @@ const botCount = computed(
 );
 const fileCount = computed(() => currentMatch.value?.source?.fileCount ?? currentMatch.value?.players.length ?? 0);
 const folders = computed(() => currentMatch.value?.source?.folders.join(', ') || currentMatch.value?.date || '');
+const rawDurationMs = computed(() => currentMatch.value?.playback?.rawDurationMs ?? currentMatch.value?.durationMs ?? 0);
+const playbackModeLabel = computed(() =>
+  currentMatch.value?.playback?.mode === 'normalized-sequence' ? 'Normalized' : 'Raw timestamp',
+);
 
 const visiblePlayers = computed(() => {
   const match = currentMatch.value;
@@ -115,7 +119,7 @@ function renderCanvas(): void {
 
 function togglePlayback(): void {
   const match = currentMatch.value;
-  if (!match) {
+  if (!match || match.durationMs <= 0) {
     return;
   }
 
@@ -142,6 +146,22 @@ function formatTime(value: number): string {
     .padStart(2, '0');
   const seconds = (totalSeconds % 60).toString().padStart(2, '0');
   return `${minutes}:${seconds}`;
+}
+
+function formatPreciseDuration(value: number): string {
+  if (value < 1000) {
+    return `${Math.round(value)} ms`;
+  }
+
+  if (value < 10_000 && value % 1000 !== 0) {
+    const seconds = Math.floor(value / 1000);
+    const milliseconds = Math.round(value % 1000)
+      .toString()
+      .padStart(3, '0');
+    return `${seconds}.${milliseconds} s`;
+  }
+
+  return formatTime(value);
 }
 
 function playerLabel(playerId: string): string {
@@ -259,8 +279,16 @@ onBeforeUnmount(() => {
           <strong>{{ currentMatch.events.length }}</strong>
         </div>
         <div class="info-item">
-          <span>Duration</span>
+          <span>Playback</span>
           <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Raw ts Span</span>
+          <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Timeline</span>
+          <strong>{{ playbackModeLabel }}</strong>
         </div>
         <div class="info-item">
           <span>Selected</span>
@@ -310,7 +338,13 @@ onBeforeUnmount(() => {
 
           <section class="timeline">
             <div class="transport">
-              <el-button circle size="large" :icon="isPlaying ? VideoPause : VideoPlay" @click="togglePlayback" />
+              <el-button
+                circle
+                size="large"
+                :disabled="currentMatch.durationMs <= 0"
+                :icon="isPlaying ? VideoPause : VideoPlay"
+                @click="togglePlayback"
+              />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
               <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4]" />
             </div>

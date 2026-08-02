@@ -27,6 +27,8 @@ export interface ReplayPlayer {
 
 export interface ReplayEvent {
   t: number;
+  rawT?: number;
+  sequence?: number;
   playerId: string;
   event: ReplayEventName;
   x: number;
@@ -42,6 +44,15 @@ export interface ReplayMatchSource {
   files?: string[];
 }
 
+export interface ReplayPlayback {
+  mode: 'normalized-sequence' | 'raw-timestamp';
+  rawDurationMs: number;
+  durationMs: number;
+  eventCount: number;
+  msPerEvent?: number;
+  note?: string;
+}
+
 export interface ReplayMatch {
   id: string;
   date: string;
@@ -51,6 +62,7 @@ export interface ReplayMatch {
   playerCount?: number;
   botCount?: number;
   source?: ReplayMatchSource;
+  playback?: ReplayPlayback;
   durationMs: number;
   bounds: MapConfig;
   players: ReplayPlayer[];
