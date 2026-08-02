@@ -2,12 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import ReplayIcon from '../components/ReplayIcon.vue';
 import {
   drawReplay,
   getReplayInteractionTarget,
   type ReplayEntityStats,
   type ReplayInteractionTarget,
 } from '../lib/replayRenderer';
+import { REPLAY_EVENT_ICON_NAMES } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
@@ -18,7 +20,7 @@ const mapSources: Record<MapId, string> = {
   Lockdown: new URL('../assets/minimaps/Lockdown_Minimap.jpg', import.meta.url).href,
 };
 
-const eventFilters: ReplayEventName[] = ['Kill', 'Killed', 'BotKill', 'BotKilled', 'KilledByStorm', 'Loot'];
+const eventFilters: ReplayEventName[] = [...REPLAY_EVENT_ICON_NAMES];
 const defaultReplayPointLimit = 5;
 const maxReplayPointLimit = 125;
 
@@ -265,22 +267,6 @@ function formatPreciseDuration(value: number): string {
 
 function playerLabel(playerId: string): string {
   return currentMatch.value?.players.find((player) => player.id === playerId)?.label ?? playerId;
-}
-
-function eventIconClass(eventName: ReplayEventName): string {
-  return `event-icon-${eventName.toLowerCase()}`;
-}
-
-function eventIconGlyph(eventName: ReplayEventName): string {
-  if (eventName === 'Kill' || eventName === 'BotKill') {
-    return '+';
-  }
-
-  if (eventName === 'Killed' || eventName === 'BotKilled') {
-    return 'X';
-  }
-
-  return '';
 }
 
 function statsFor(playerId: string): ReplayEntityStats {
@@ -593,10 +579,7 @@ onBeforeUnmount(() => {
               @click="seekToEvent(event)"
             >
               <span class="event-time">{{ formatTime(event.t) }}</span>
-              <span class="event-icon" :class="eventIconClass(event.event)" aria-hidden="true">
-                <span class="event-icon-shape" />
-                <span v-if="eventIconGlyph(event.event)" class="event-icon-glyph">{{ eventIconGlyph(event.event) }}</span>
-              </span>
+              <ReplayIcon :event-name="event.event" />
               <span class="event-name">{{ event.event }}</span>
               <span class="event-player">{{ playerLabel(event.playerId) }}</span>
             </button>
@@ -640,10 +623,7 @@ onBeforeUnmount(() => {
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
               <span class="event-filter-option">
-                <span class="event-icon" :class="eventIconClass(eventName)" aria-hidden="true">
-                  <span class="event-icon-shape" />
-                  <span v-if="eventIconGlyph(eventName)" class="event-icon-glyph">{{ eventIconGlyph(eventName) }}</span>
-                </span>
+                <ReplayIcon :event-name="eventName" />
                 <span>{{ eventName }}</span>
               </span>
             </el-checkbox>
@@ -663,7 +643,7 @@ onBeforeUnmount(() => {
               <el-checkbox-group v-model="selectedPlayers" class="player-list">
                 <el-checkbox v-for="player in visiblePlayers" :key="player.id" :value="player.id">
                   <span class="player-option">
-                    <span class="player-swatch" :style="{ backgroundColor: player.color }" />
+                    <ReplayIcon :player-type="player.type" :color="player.color" />
                     <span class="entity-main">
                       <span class="entity-label">{{ player.label }}</span>
                       <span class="player-type">{{ player.type }}</span>

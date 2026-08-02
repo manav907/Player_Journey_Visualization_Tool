@@ -1,23 +1,16 @@
 import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
+import {
+  getReplayEntityIcon,
+  getReplayEventIcon,
+  REPLAY_ICON_TOKENS,
+  type ReplayIconGlyph,
+  type ReplayIconShape,
+  type ReplayIconSpec,
+} from './replayIconStyles';
 import { getMapStage, type MapStage, type MapViewport } from './useMapViewport';
 
 const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
 const DEATH_EVENTS = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
-const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
-  Kill: '#dc2626',
-  Killed: '#7f1d1d',
-  BotKill: '#f59e0b',
-  BotKilled: '#b45309',
-  KilledByStorm: '#7c3aed',
-  Loot: '#0f766e',
-};
-const HUMAN_MARKER_RADIUS = 7;
-const BOT_MARKER_SIZE = 8;
-const EVENT_MARKER_SIZE = 16;
-const EVENT_MARKER_RADIUS = EVENT_MARKER_SIZE / 2;
-const EVENT_MARKER_STROKE = '#f8fafc';
-const EVENT_MARKER_GLYPH = '#111827';
-const EVENT_MARKER_SYMBOL_SIZE = 4.25;
 const ENTITY_HIT_RADIUS = 14;
 const EVENT_HIT_RADIUS = 14;
 
@@ -223,9 +216,8 @@ function drawEventMarkers(
 ): void {
   for (const event of getVisibleMarkerEvents(options)) {
     const point = toStagePoint(event, stage, viewport);
-    const color = EVENT_COLORS[event.event] || '#f8fafc';
 
-    drawEventMarker(ctx, event.event, point.x, point.y, color);
+    drawReplayIcon(ctx, getReplayEventIcon(event.event), point.x, point.y);
   }
 }
 
@@ -249,11 +241,7 @@ function drawCurrentPlayers(
     }
 
     const point = toStagePoint(current, stage, viewport);
-    if (player.type === 'bot') {
-      drawBotMarker(ctx, point.x, point.y, player.color);
-    } else {
-      drawHumanMarker(ctx, point.x, point.y, player.color);
-    }
+    drawReplayIcon(ctx, getReplayEntityIcon(player.type, player.color), point.x, point.y);
 
     if (options.showEntityLabels && options.hoveredPlayerId !== player.id) {
       drawTooltip(ctx, point.x, point.y, [player.label], false);
@@ -261,148 +249,71 @@ function drawCurrentPlayers(
   }
 }
 
-function drawHumanMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y, HUMAN_MARKER_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.beginPath();
-  ctx.arc(x, y, 2, 0, Math.PI * 2);
-  ctx.fill();
+function drawReplayIcon(ctx: CanvasRenderingContext2D, icon: ReplayIconSpec, x: number, y: number): void {
+  drawReplayIconShape(ctx, icon.shape, x, y, icon.color);
+  if (icon.glyph) {
+    drawReplayIconGlyph(ctx, icon.glyph, x, icon.shape === 'triangle' ? y + 2 : y);
+  }
 }
 
-function drawBotMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+function drawReplayIconShape(
+  ctx: CanvasRenderingContext2D,
+  shape: ReplayIconShape,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  const size = REPLAY_ICON_TOKENS.size;
+  const radius = size / 2;
   ctx.fillStyle = color;
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = REPLAY_ICON_TOKENS.strokeColor;
+  ctx.lineWidth = REPLAY_ICON_TOKENS.strokeWidth;
   ctx.beginPath();
-  ctx.moveTo(x, y - BOT_MARKER_SIZE);
-  ctx.lineTo(x + BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
-  ctx.lineTo(x - BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
 
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x - 3, y + 2);
-  ctx.lineTo(x + 3, y + 2);
-  ctx.stroke();
-}
-
-function drawEventMarker(ctx: CanvasRenderingContext2D, eventName: ReplayEventName, x: number, y: number, color: string): void {
-  if (eventName === 'Kill') {
-    drawKillMarker(ctx, x, y, color);
-    return;
+  if (shape === 'circle') {
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  } else if (shape === 'triangle') {
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x + radius, y + radius);
+    ctx.lineTo(x - radius, y + radius);
+    ctx.closePath();
+  } else if (shape === 'diamond') {
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x + radius, y);
+    ctx.lineTo(x, y + radius);
+    ctx.lineTo(x - radius, y);
+    ctx.closePath();
+  } else {
+    ctx.roundRect(
+      x - size / 2,
+      y - size / 2,
+      size,
+      size,
+      REPLAY_ICON_TOKENS.squareRadius,
+    );
   }
 
-  if (eventName === 'Killed') {
-    drawKilledMarker(ctx, x, y, color);
-    return;
-  }
-
-  if (eventName === 'BotKill') {
-    drawBotKillMarker(ctx, x, y, color);
-    return;
-  }
-
-  if (eventName === 'BotKilled') {
-    drawBotKilledMarker(ctx, x, y, color);
-    return;
-  }
-
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.rect(x - EVENT_MARKER_SIZE / 2, y - EVENT_MARKER_SIZE / 2, EVENT_MARKER_SIZE, EVENT_MARKER_SIZE);
   ctx.fill();
   ctx.stroke();
 }
 
-function drawKillMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  drawSquareEventBadge(ctx, x, y, color);
-  drawMarkerPlus(ctx, x, y, EVENT_MARKER_SYMBOL_SIZE);
-}
-
-function drawKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  drawCircleEventBadge(ctx, x, y, color);
-  drawMarkerX(ctx, x, y, EVENT_MARKER_SYMBOL_SIZE);
-}
-
-function drawBotKillMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  drawTriangleEventBadge(ctx, x, y, color);
-  drawMarkerPlus(ctx, x, y + 2, EVENT_MARKER_SYMBOL_SIZE - 0.5);
-}
-
-function drawBotKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  drawTriangleEventBadge(ctx, x, y, color);
-  drawMarkerX(ctx, x, y + 2, EVENT_MARKER_SYMBOL_SIZE - 0.5);
-}
-
-function drawSquareEventBadge(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = EVENT_MARKER_STROKE;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(
-    x - EVENT_MARKER_SIZE / 2,
-    y - EVENT_MARKER_SIZE / 2,
-    EVENT_MARKER_SIZE,
-    EVENT_MARKER_SIZE,
-    3,
-  );
-  ctx.fill();
-  ctx.stroke();
-}
-
-function drawCircleEventBadge(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = EVENT_MARKER_STROKE;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y, EVENT_MARKER_RADIUS, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-}
-
-function drawTriangleEventBadge(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = EVENT_MARKER_STROKE;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y - EVENT_MARKER_RADIUS);
-  ctx.lineTo(x + EVENT_MARKER_RADIUS, y + EVENT_MARKER_RADIUS);
-  ctx.lineTo(x - EVENT_MARKER_RADIUS, y + EVENT_MARKER_RADIUS);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-}
-
-function drawMarkerPlus(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+function drawReplayIconGlyph(ctx: CanvasRenderingContext2D, glyph: ReplayIconGlyph, x: number, y: number): void {
+  const size = REPLAY_ICON_TOKENS.glyphSize;
   drawGlyphStroke(ctx);
   ctx.beginPath();
-  ctx.moveTo(x - size, y);
-  ctx.lineTo(x + size, y);
-  ctx.moveTo(x, y - size);
-  ctx.lineTo(x, y + size);
-  ctx.stroke();
-  resetGlyphStroke(ctx);
-}
 
-function drawMarkerX(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-  drawGlyphStroke(ctx);
-  ctx.beginPath();
-  ctx.moveTo(x - size, y - size);
-  ctx.lineTo(x + size, y + size);
-  ctx.moveTo(x + size, y - size);
-  ctx.lineTo(x - size, y + size);
+  if (glyph === 'plus') {
+    ctx.moveTo(x - size, y);
+    ctx.lineTo(x + size, y);
+    ctx.moveTo(x, y - size);
+    ctx.lineTo(x, y + size);
+  } else {
+    ctx.moveTo(x - size, y - size);
+    ctx.lineTo(x + size, y + size);
+    ctx.moveTo(x + size, y - size);
+    ctx.lineTo(x - size, y + size);
+  }
+
   ctx.stroke();
   resetGlyphStroke(ctx);
 }
@@ -413,8 +324,8 @@ function resetGlyphStroke(ctx: CanvasRenderingContext2D): void {
 }
 
 function drawGlyphStroke(ctx: CanvasRenderingContext2D): void {
-  ctx.strokeStyle = EVENT_MARKER_GLYPH;
-  ctx.lineWidth = 2.25;
+  ctx.strokeStyle = REPLAY_ICON_TOKENS.glyphColor;
+  ctx.lineWidth = REPLAY_ICON_TOKENS.glyphLineWidth;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 }

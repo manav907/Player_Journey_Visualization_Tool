@@ -2,11 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
+import ReplayIcon from '../components/ReplayIcon.vue';
+import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
-type HeatmapEventName = 'Kill' | 'Killed' | 'KilledByStorm' | 'Loot' | 'BotKill' | 'BotKilled';
+type HeatmapEventName = ReplayIconEventName;
 
 interface DataDay {
   key: string;
@@ -27,14 +29,6 @@ const mapSources: Record<MapId, string> = {
 };
 
 const heatmapEvents: HeatmapEventName[] = ['Kill', 'Killed', 'KilledByStorm', 'Loot', 'BotKill', 'BotKilled'];
-const heatmapColors: Record<HeatmapEventName, string> = {
-  Kill: '#ef4444',
-  Killed: '#991b1b',
-  KilledByStorm: '#8b5cf6',
-  Loot: '#14b8a6',
-  BotKill: '#f59e0b',
-  BotKilled: '#b45309',
-};
 const monthOrder: Record<string, number> = {
   January: 1,
   February: 2,
@@ -293,10 +287,11 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, area: { left: number; top: n
   for (const point of heatmapPoints.value) {
     const x = area.left + (point.px / 1024) * area.side;
     const y = area.top + (point.py / 1024) * area.side;
+    const color = getReplayEventColor(point.event);
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, withAlpha(heatmapColors[point.event], 0.8 * alpha));
-    gradient.addColorStop(0.45, withAlpha(heatmapColors[point.event], 0.34 * alpha));
-    gradient.addColorStop(1, `${heatmapColors[point.event]}00`);
+    gradient.addColorStop(0, withAlpha(color, 0.8 * alpha));
+    gradient.addColorStop(0.45, withAlpha(color, 0.34 * alpha));
+    gradient.addColorStop(1, `${color}00`);
     ctx.fillStyle = gradient;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -445,7 +440,7 @@ onBeforeUnmount(() => {
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
               <span class="heatmap-event-option">
-                <span class="event-swatch" :style="{ backgroundColor: heatmapColors[eventName] }" />
+                <ReplayIcon :event-name="eventName" />
                 <span>{{ eventName }}</span>
                 <span class="player-type">{{ eventCounts[eventName] }}</span>
               </span>
