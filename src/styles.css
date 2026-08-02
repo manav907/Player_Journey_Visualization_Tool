@@ -69,8 +69,8 @@ body {
   grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
-.match-browser > .el-table,
-.stats-browser > .el-table {
+.match-browser > .tanstack-table-shell,
+.stats-browser > .tanstack-table-shell {
   min-height: 0;
 }
 
@@ -110,14 +110,6 @@ body {
   white-space: nowrap;
 }
 
-.match-browser .selected-match-row {
-  --el-table-tr-bg-color: #dbeafe;
-}
-
-.match-browser .el-table__row {
-  cursor: pointer;
-}
-
 .stats-controls {
   display: grid;
   grid-template-columns: minmax(160px, 220px) minmax(280px, 1fr) auto minmax(240px, 360px);
@@ -143,8 +135,181 @@ body {
   border-radius: 8px;
 }
 
-.stats-table .el-table__row {
+.tanstack-table-shell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: #ffffff;
+  border: 1px solid #d7dde6;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.tanstack-table-scroll {
+  min-height: 0;
+  overflow: auto;
+}
+
+.tanstack-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+}
+
+.tanstack-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0;
+  color: #475569;
+  background: #f8fafc;
+  border-bottom: 1px solid #d7dde6;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tanstack-header-cell.is-right,
+.tanstack-body-cell.is-right {
+  text-align: right;
+}
+
+.tanstack-header-cell.is-center,
+.tanstack-body-cell.is-center {
+  text-align: center;
+}
+
+.tanstack-header-cell.is-sticky-right,
+.tanstack-body-cell.is-sticky-right {
+  position: sticky;
+  right: 0;
+}
+
+.tanstack-header-cell.is-sticky-right {
+  z-index: 4;
+  background: #f8fafc;
+}
+
+.tanstack-body-cell.is-sticky-right {
+  z-index: 1;
+  background: var(--tanstack-row-bg);
+}
+
+.tanstack-sort-button,
+.tanstack-header-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
+.tanstack-sort-button {
+  background: transparent;
+  border: 0;
   cursor: pointer;
+}
+
+.tanstack-sort-label,
+.tanstack-header-label {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tanstack-sort-label {
+  flex: 1 1 auto;
+}
+
+.tanstack-sort-indicator {
+  display: inline-grid;
+  grid-template-rows: 8px 8px;
+  justify-items: center;
+  width: 10px;
+  color: #94a3b8;
+  flex: 0 0 auto;
+}
+
+.tanstack-sort-indicator[data-state="asc"],
+.tanstack-sort-indicator[data-state="desc"] {
+  color: #2563eb;
+}
+
+.tanstack-sort-indicator .sort-chevron {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.tanstack-sort-indicator[data-state="asc"] .is-bottom,
+.tanstack-sort-indicator[data-state="desc"] .is-top {
+  opacity: 0.28;
+}
+
+.tanstack-sort-indicator[data-state="none"] .sort-chevron {
+  opacity: 0.58;
+}
+
+.tanstack-row:nth-child(odd) {
+  --tanstack-row-bg: #ffffff;
+}
+
+.tanstack-row:nth-child(even) {
+  --tanstack-row-bg: #f8fafc;
+}
+
+.tanstack-body-cell {
+  padding: 8px 10px;
+  color: #172033;
+  background: var(--tanstack-row-bg);
+  border-bottom: 1px solid #e3e7ee;
+  vertical-align: middle;
+}
+
+.tanstack-table-shell.is-row-clickable .tanstack-row {
+  cursor: pointer;
+}
+
+.tanstack-table-shell.is-row-clickable .tanstack-row:hover {
+  --tanstack-row-bg: #eef4ff;
+}
+
+.tanstack-cell-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tanstack-body-cell.is-wrap .tanstack-cell-content {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tanstack-body-cell.is-monospace .tanstack-cell-content {
+  font-family: ui-monospace, "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+.tanstack-header-cell.is-action,
+.tanstack-body-cell.is-action {
+  box-shadow: -1px 0 0 #e3e7ee;
+}
+
+.tanstack-empty-cell {
+  padding: 14px;
+  color: #64748b;
+  background: #ffffff;
+  border-bottom: 0;
+  text-align: center;
+  font-size: 13px;
 }
 
 .match-info-grid {

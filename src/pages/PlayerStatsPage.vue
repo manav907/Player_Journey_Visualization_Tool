@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, h, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, Search, View } from '@element-plus/icons-vue';
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  getSortedRowModel,
+  useVueTable,
+  type SortingState,
+} from '@tanstack/vue-table';
+import { ElButton, ElTag } from 'element-plus';
+import TanStackDataTable from '../components/TanStackDataTable.vue';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, PlayerType, ReplayEvent, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -33,6 +42,7 @@ interface PlayerStatsRow {
   lastSeenMs: number;
   observedMs: number;
   filesReferenced: number;
+  searchText: string;
 }
 
 const router = useRouter();
@@ -40,17 +50,20 @@ const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
 const selectedMatchId = ref('');
 const selectedPlayerType = ref<PlayerTypeFilter>('human');
-const searchQuery = ref('');
+const draftSearchQuery = ref('');
+const appliedSearchQuery = ref('');
+const sorting = ref<SortingState>([]);
 
 const mapOptions = computed(() => {
   const options = new Map<MapId, string>();
+
   for (const match of matches.value) {
     options.set(match.mapId, match.area ?? match.mapLabel);
   }
 
   return [...options.entries()]
     .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((left, right) => left.label.localeCompare(right.label));
 });
 
 const matchOptions = computed<MatchOption[]>(() =>
@@ -58,6 +71,7 @@ const matchOptions = computed<MatchOption[]>(() =>
     .filter((match) => !selectedMap.value || match.mapId === selectedMap.value)
     .map((match) => {
       const area = match.area ?? match.mapLabel;
+
       return {
         value: match.id,
         label: `${area} | ${match.id}`,
@@ -71,6 +85,7 @@ const playerStatsRows = computed<PlayerStatsRow[]>(() => {
 
   for (const match of matches.value) {
     const rowsByPlayer = new Map<string, PlayerStatsRow>();
+
     for (const player of match.players) {
       const row = createStatsRow(match, player);
       rowsByPlayer.set(player.id, row);
@@ -92,28 +107,29 @@ const playerStatsRows = computed<PlayerStatsRow[]>(() => {
       row.firstSeenMs = 0;
       row.lastSeenMs = 0;
       row.observedMs = 0;
-    } else {
-      row.observedMs = Math.max(0, row.lastSeenMs - row.firstSeenMs);
+      continue;
     }
+
+    row.observedMs = Math.max(0, row.lastSeenMs - row.firstSeenMs);
   }
 
-  return rows.sort((a, b) => {
-    const areaOrder = a.area.localeCompare(b.area);
+  return rows.sort((left, right) => {
+    const areaOrder = left.area.localeCompare(right.area);
     if (areaOrder !== 0) {
       return areaOrder;
     }
 
-    const matchOrder = a.matchId.localeCompare(b.matchId);
+    const matchOrder = left.matchId.localeCompare(right.matchId);
     if (matchOrder !== 0) {
       return matchOrder;
     }
 
-    return a.playerLabel.localeCompare(b.playerLabel);
+    return left.playerLabel.localeCompare(right.playerLabel);
   });
 });
 
 const filteredRows = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
+  const query = appliedSearchQuery.value.trim().toLowerCase();
 
   return playerStatsRows.value.filter((row) => {
     if (selectedMap.value && row.mapId !== selectedMap.value) {
@@ -128,16 +144,7 @@ const filteredRows = computed(() => {
       return false;
     }
 
-    if (!query) {
-      return true;
-    }
-
-    return (
-      row.playerId.toLowerCase().includes(query) ||
-      row.playerLabel.toLowerCase().includes(query) ||
-      row.matchId.toLowerCase().includes(query) ||
-      row.area.toLowerCase().includes(query)
-    );
+    return !query || row.searchText.includes(query);
   });
 });
 
@@ -184,11 +191,13 @@ watch(
 );
 
 function createStatsRow(match: ReplayMatch, player: ReplayPlayer): PlayerStatsRow {
+  const area = match.area ?? match.mapLabel;
+
   return {
     rowId: `${match.id}:${player.id}`,
     matchId: match.id,
     mapId: match.mapId,
-    area: match.area ?? match.mapLabel,
+    area,
     playerId: player.id,
     playerLabel: player.label,
     playerType: player.type,
@@ -204,6 +213,7 @@ function createStatsRow(match: ReplayMatch, player: ReplayPlayer): PlayerStatsRo
     lastSeenMs: 0,
     observedMs: 0,
     filesReferenced: match.source?.fileCount ?? match.players.length,
+    searchText: `${player.id} ${player.label} ${match.id} ${area}`.toLowerCase(),
   };
 }
 
@@ -251,6 +261,219 @@ function formatTime(value: number): string {
   return `${minutes}:${seconds}`;
 }
 
+const columnHelper = createColumnHelper<PlayerStatsRow>();
+
+const columns = [
+  columnHelper.accessor('playerLabel', {
+    header: 'Player',
+    cell: (info) => info.getValue(),
+    meta: {
+      minWidth: '150px',
+    },
+  }),
+  columnHelper.accessor('playerType', {
+    header: 'Type',
+    cell: ({ row }) =>
+      h(
+        ElTag,
+        {
+          type: row.original.playerType === 'human' ? 'success' : 'info',
+          size: 'small',
+        },
+        {
+          default: () => row.original.playerType,
+        },
+      ),
+    meta: {
+      width: '94px',
+      align: 'center',
+    },
+  }),
+  columnHelper.accessor('area', {
+    header: 'Map',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '150px',
+    },
+  }),
+  columnHelper.accessor('matchId', {
+    header: 'Match ID',
+    cell: (info) => info.getValue(),
+    meta: {
+      minWidth: '330px',
+      monospace: true,
+    },
+  }),
+  columnHelper.accessor('kills', {
+    header: 'Kills',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '86px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('deaths', {
+    header: 'Deaths',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '92px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('botKills', {
+    header: 'Bot Kills',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '106px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('botDeaths', {
+    header: 'Bot Deaths',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '116px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('stormDeaths', {
+    header: 'Storm',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '92px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('lootEvents', {
+    header: 'Loot',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '86px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('positionSamples', {
+    header: 'Positions',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '112px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('totalEvents', {
+    header: 'Events',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '96px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('observedMs', {
+    header: 'Observed',
+    cell: ({ getValue }) => formatTime(getValue()),
+    meta: {
+      width: '112px',
+      align: 'right',
+      monospace: true,
+    },
+  }),
+  columnHelper.accessor('filesReferenced', {
+    header: 'Files',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '82px',
+      align: 'right',
+    },
+  }),
+  columnHelper.display({
+    id: 'actions',
+    header: '',
+    enableSorting: false,
+    cell: ({ row }) =>
+      h(
+        ElButton,
+        {
+          size: 'small',
+          icon: View,
+          onClick: (event: MouseEvent) => {
+            event.stopPropagation();
+            openMatch(row.original);
+          },
+        },
+        {
+          default: () => 'View',
+        },
+      ),
+    meta: {
+      width: '92px',
+      align: 'right',
+      sticky: 'right',
+      action: true,
+    },
+  }),
+];
+
+const table = useVueTable({
+  get data() {
+    return filteredRows.value;
+  },
+  columns,
+  getRowId: (row) => row.rowId,
+  state: {
+    get sorting() {
+      return sorting.value;
+    },
+  },
+  enableMultiSort: false,
+  enableSortingRemoval: false,
+  onSortingChange: (updater) => {
+    sorting.value = typeof updater === 'function' ? updater(sorting.value) : updater;
+  },
+  getCoreRowModel: getCoreRowModel(),
+  getSortedRowModel: getSortedRowModel(),
+});
+
+function handleMapChange(value: MapId | '' | undefined): void {
+  selectedMap.value = value ?? '';
+}
+
+function handleMatchChange(value: string | undefined): void {
+  selectedMatchId.value = value ?? '';
+}
+
+function handlePlayerTypeChange(value: PlayerTypeFilter): void {
+  selectedPlayerType.value = value;
+}
+
+function applySearch(): void {
+  appliedSearchQuery.value = draftSearchQuery.value;
+}
+
+function handleSearchClear(): void {
+  draftSearchQuery.value = '';
+  applySearch();
+}
+
+function handleSort(columnId: string): void {
+  const column = table.getColumn(columnId);
+  if (!column) {
+    return;
+  }
+
+  const direction = column.getIsSorted();
+  if (direction === 'asc') {
+    column.toggleSorting(true, false);
+    return;
+  }
+
+  if (direction === 'desc') {
+    column.toggleSorting(false, false);
+    return;
+  }
+
+  column.toggleSorting(column.getFirstSortDir() === 'desc', false);
+}
+
 onMounted(() => {
   loadDataset();
 });
@@ -273,17 +496,24 @@ onMounted(() => {
 
       <template v-else>
         <section class="stats-controls">
-          <el-select v-model="selectedMap" clearable placeholder="All maps" class="stats-filter">
+          <el-select
+            :model-value="selectedMap"
+            clearable
+            placeholder="All maps"
+            class="stats-filter"
+            @update:model-value="handleMapChange"
+          >
             <el-option label="All maps" value="" />
             <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
 
           <el-select
-            v-model="selectedMatchId"
+            :model-value="selectedMatchId"
             filterable
             clearable
             placeholder="All matches"
             class="stats-match-filter"
+            @update:model-value="handleMatchChange"
           >
             <el-option label="All matches" value="" />
             <el-option
@@ -294,18 +524,20 @@ onMounted(() => {
             />
           </el-select>
 
-          <el-radio-group v-model="selectedPlayerType">
+          <el-radio-group :model-value="selectedPlayerType" @update:model-value="handlePlayerTypeChange">
             <el-radio-button value="human">Humans</el-radio-button>
             <el-radio-button value="bot">Bots</el-radio-button>
             <el-radio-button value="all">All</el-radio-button>
           </el-radio-group>
 
           <el-input
-            v-model="searchQuery"
+            v-model="draftSearchQuery"
             :prefix-icon="Search"
             clearable
             placeholder="Search player, match, or map"
             class="stats-search"
+            @clear="handleSearchClear"
+            @keyup.enter="applySearch"
           />
         </section>
 
@@ -336,46 +568,13 @@ onMounted(() => {
           </div>
         </section>
 
-        <el-table
-          v-loading="loading"
-          :data="filteredRows"
-          row-key="rowId"
-          height="100%"
-          size="small"
-          stripe
-          class="stats-table"
+        <TanStackDataTable
+          :table="table"
+          empty-label="No player rows found."
+          row-clickable
           @row-click="openMatch"
-        >
-          <el-table-column prop="playerLabel" label="Player" min-width="150" show-overflow-tooltip sortable />
-          <el-table-column prop="playerType" label="Type" width="94" sortable>
-            <template #default="{ row }">
-              <el-tag :type="row.playerType === 'human' ? 'success' : 'info'" size="small">
-                {{ row.playerType }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="area" label="Map" width="150" show-overflow-tooltip sortable />
-          <el-table-column prop="matchId" label="Match ID" min-width="330" show-overflow-tooltip sortable />
-          <el-table-column prop="kills" label="Kills" width="86" sortable />
-          <el-table-column prop="deaths" label="Deaths" width="92" sortable />
-          <el-table-column prop="botKills" label="Bot Kills" width="106" sortable />
-          <el-table-column prop="botDeaths" label="Bot Deaths" width="116" sortable />
-          <el-table-column prop="stormDeaths" label="Storm" width="92" sortable />
-          <el-table-column prop="lootEvents" label="Loot" width="86" sortable />
-          <el-table-column prop="positionSamples" label="Positions" width="112" sortable />
-          <el-table-column prop="totalEvents" label="Events" width="96" sortable />
-          <el-table-column prop="observedMs" label="Observed" width="112" sortable>
-            <template #default="{ row }">
-              {{ formatTime(row.observedMs) }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="filesReferenced" label="Files" width="82" sortable />
-          <el-table-column label="" width="92" fixed="right">
-            <template #default="{ row }">
-              <el-button size="small" :icon="View" @click.stop="openMatch(row)">View</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+          @sort-request="handleSort"
+        />
       </template>
     </section>
   </main>
