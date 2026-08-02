@@ -76,6 +76,8 @@ def main() -> None:
                     "px": round(px, 2),
                     "py": round(py, 2),
                     "mapId": map_id,
+                    "sourceFile": file_path.name,
+                    "sourceFolder": file_path.parent.name,
                 }
             )
 
@@ -139,6 +141,10 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         map_id = rows[0]["mapId"]
         player_ids = sorted({row["playerId"] for row in rows})
         players = [build_player(player_id, offset) for offset, player_id in enumerate(player_ids)]
+        player_count = len([player for player in players if player["type"] == "human"])
+        bot_count = len([player for player in players if player["type"] == "bot"])
+        source_files = sorted({f"{row['sourceFolder']}/{row['sourceFile']}" for row in rows})
+        source_folders = sorted({row["sourceFolder"] for row in rows})
         events = []
 
         for row in rows:
@@ -161,6 +167,14 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
                 "date": f"Export {index + 1}",
                 "mapId": map_id,
                 "mapLabel": map_id.replace("Valley", " Valley").replace("Rift", " Rift"),
+                "area": map_id.replace("Valley", " Valley").replace("Rift", " Rift"),
+                "playerCount": player_count,
+                "botCount": bot_count,
+                "source": {
+                    "fileCount": len(source_files),
+                    "folders": source_folders,
+                    "files": source_files,
+                },
                 "durationMs": duration,
                 "bounds": MAP_CONFIGS[map_id],
                 "players": players,

@@ -5,6 +5,16 @@ import { RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-
 import { drawReplay } from './lib/replayRenderer';
 import type { MapId, ReplayDataset, ReplayEventName, ReplayMatch } from './types/replay';
 
+interface MatchTableRow {
+  match: ReplayMatch;
+  id: string;
+  playerCount: number;
+  botCount: number;
+  fileCount: number;
+  folders: string;
+  area: string;
+}
+
 const mapSources: Record<MapId, string> = {
   AmbroseValley: new URL('assets/minimaps/AmbroseValley_Minimap.png', import.meta.url).href,
   GrandRift: new URL('assets/minimaps/GrandRift_Minimap.png', import.meta.url).href,
@@ -36,6 +46,18 @@ let resizeObserver: ResizeObserver | undefined;
 
 const matches = computed(() => dataset.value?.matches ?? []);
 const currentMatch = computed(() => matches.value.find((match) => match.id === selectedMatchId.value));
+
+const matchRows = computed<MatchTableRow[]>(() =>
+  matches.value.map((match) => ({
+    match,
+    id: match.id,
+    playerCount: match.playerCount ?? match.players.filter((player) => player.type === 'human').length,
+    botCount: match.botCount ?? match.players.filter((player) => player.type === 'bot').length,
+    fileCount: match.source?.fileCount ?? match.players.length,
+    folders: match.source?.folders.join(', ') || match.date,
+    area: match.area ?? match.mapLabel,
+  })),
+);
 
 const visiblePlayers = computed(() => {
   const match = currentMatch.value;
@@ -160,6 +182,14 @@ function selectAllPlayers(): void {
   selectedPlayers.value = visiblePlayers.value.map((player) => player.id);
 }
 
+function selectMatch(row: MatchTableRow): void {
+  selectedMatchId.value = row.id;
+}
+
+function matchRowClassName({ row }: { row: MatchTableRow }): string {
+  return row.id === selectedMatchId.value ? 'selected-match-row' : '';
+}
+
 function tick(timestamp: number): void {
   const match = currentMatch.value;
   if (!isPlaying.value || !match) {
@@ -254,26 +284,36 @@ onBeforeUnmount(() => {
       </div>
     </el-header>
 
+    <section class="match-browser">
+      <div class="match-browser-header">
+        <div>
+          <label class="field-label">Match Selection</label>
+          <strong>{{ matchRows.length }} matches available</strong>
+        </div>
+        <span v-if="currentMatch" class="selected-match-summary">Selected: {{ currentMatch.id }}</span>
+      </div>
+
+      <el-table
+        :data="matchRows"
+        row-key="id"
+        height="260"
+        size="small"
+        stripe
+        highlight-current-row
+        :row-class-name="matchRowClassName"
+        @row-click="selectMatch"
+      >
+        <el-table-column prop="id" label="Match ID" min-width="310" show-overflow-tooltip />
+        <el-table-column prop="playerCount" label="Players" width="90" sortable />
+        <el-table-column prop="botCount" label="Bots" width="80" sortable />
+        <el-table-column prop="fileCount" label="Files Referenced" width="140" sortable />
+        <el-table-column prop="folders" label="Folder Name" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="area" label="Area" width="150" show-overflow-tooltip />
+      </el-table>
+    </section>
+
     <el-container class="workspace">
       <el-aside width="320px" class="side-panel">
-        <section class="control-block">
-          <label class="field-label">Match ID</label>
-          <el-select
-            v-model="selectedMatchId"
-            size="large"
-            filterable
-            placeholder="Select match ID"
-            class="full-width"
-          >
-            <el-option
-              v-for="match in matches"
-              :key="match.id"
-              :label="match.id"
-              :value="match.id"
-            />
-          </el-select>
-        </section>
-
         <section class="control-block compact-grid">
           <el-switch v-model="showHumans" active-text="Humans" />
           <el-switch v-model="showBots" active-text="Bots" />

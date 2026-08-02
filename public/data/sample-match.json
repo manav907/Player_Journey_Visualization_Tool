@@ -7,6 +7,20 @@
       "date": "February_10",
       "mapId": "AmbroseValley",
       "mapLabel": "Ambrose Valley",
+      "area": "Ambrose Valley",
+      "playerCount": 3,
+      "botCount": 2,
+      "source": {
+        "fileCount": 5,
+        "folders": ["sample"],
+        "files": [
+          "sample/f4e072fa-b7af-4761-b567-1d95b7ad0108_sample-ambrose-001.nakama-0",
+          "sample/77f3a15f-815a-47c0-9cf2-337e9c8946b1_sample-ambrose-001.nakama-0",
+          "sample/a0738c7c-612e-45c9-b24d-057115642057_sample-ambrose-001.nakama-0",
+          "sample/1410_sample-ambrose-001.nakama-0",
+          "sample/1427_sample-ambrose-001.nakama-0"
+        ]
+      },
       "durationMs": 180000,
       "bounds": {
         "imageSize": 1024,
@@ -100,6 +114,19 @@
       "date": "February_12",
       "mapId": "GrandRift",
       "mapLabel": "Grand Rift",
+      "area": "Grand Rift",
+      "playerCount": 2,
+      "botCount": 2,
+      "source": {
+        "fileCount": 4,
+        "folders": ["sample"],
+        "files": [
+          "sample/060a5173-6ed0-49ab-96d9-5b1b1406a72c_sample-grandrift-001.nakama-0",
+          "sample/03641642-49ad-42ea-957b-bb243b1b4190_sample-grandrift-001.nakama-0",
+          "sample/1382_sample-grandrift-001.nakama-0",
+          "sample/1396_sample-grandrift-001.nakama-0"
+        ]
+      },
       "durationMs": 120000,
       "bounds": {
         "imageSize": 1024,

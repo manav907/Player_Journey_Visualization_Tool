@@ -36,11 +36,21 @@ export interface ReplayEvent {
   note?: string;
 }
 
+export interface ReplayMatchSource {
+  fileCount: number;
+  folders: string[];
+  files?: string[];
+}
+
 export interface ReplayMatch {
   id: string;
   date: string;
   mapId: MapId;
   mapLabel: string;
+  area?: string;
+  playerCount?: number;
+  botCount?: number;
+  source?: ReplayMatchSource;
   durationMs: number;
   bounds: MapConfig;
   players: ReplayPlayer[];
