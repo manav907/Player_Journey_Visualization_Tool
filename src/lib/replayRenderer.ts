@@ -123,8 +123,10 @@ function drawTrails(
   stage: { left: number; top: number; side: number },
   viewport: ReplayViewport,
 ): void {
+  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+
   for (const player of options.match.players) {
-    if (!options.selectedPlayerIds.has(player.id)) {
+    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
       continue;
     }
 
@@ -181,7 +183,7 @@ function drawEventMarkers(
         event.t <= options.currentTime &&
         options.selectedPlayerIds.has(event.playerId) &&
         options.selectedEvents.has(event.event) &&
-        isInsideTrailWindow(event, trailStartByPlayer.get(event.playerId), pointLimit)
+        isVisibleEventMarker(event, trailStartByPlayer.get(event.playerId), pointLimit)
       );
     });
 
@@ -417,6 +419,14 @@ function isInsideTrailWindow(event: ReplayEvent, trailStart: ReplayEvent | undef
   }
 
   return trailStart ? event.t >= trailStart.t : false;
+}
+
+function isVisibleEventMarker(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
+  if (DEATH_EVENTS.has(event.event)) {
+    return true;
+  }
+
+  return isInsideTrailWindow(event, trailStart, limit);
 }
 
 function getEventSequence(event: ReplayEvent, fallbackIndex: number): number {
