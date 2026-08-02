@@ -2,10 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
-import { drawReplay } from '../lib/replayRenderer';
+import {
+  drawReplay,
+  getReplayInteractionTarget,
+  type ReplayEntityStats,
+  type ReplayInteractionTarget,
+} from '../lib/replayRenderer';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
-import type { MapId, ReplayEventName, ReplayMatch } from '../types/replay';
+import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
 const mapSources: Record<MapId, string> = {
   AmbroseValley: new URL('../assets/minimaps/AmbroseValley_Minimap.png', import.meta.url).href,
@@ -30,7 +35,9 @@ const showHumans = ref(true);
 const showBots = ref(true);
 const showTrails = ref(true);
 const showEvents = ref(true);
+const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
+const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -39,6 +46,8 @@ let animationFrame = 0;
 let renderFrame = 0;
 let lastTick = 0;
 let resizeObserver: ResizeObserver | undefined;
+let pointerStartPoint: { x: number; y: number } | undefined;
+let didDragPointer = false;
 
 const {
   viewport: mapViewport,
@@ -102,6 +111,38 @@ const selectedPlayerSet = computed(() => {
 });
 
 const selectedEventSet = computed(() => new Set(selectedEvents.value));
+const hoveredPlayerId = computed(() => hoveredReplayTarget.value?.playerId);
+const hoveredEvent = computed(() =>
+  hoveredReplayTarget.value?.type === 'event' ? hoveredReplayTarget.value.event : undefined,
+);
+const isEventTargetHovered = computed(() => hoveredReplayTarget.value?.type === 'event');
+
+const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return {};
+  }
+
+  const stats = Object.fromEntries(match.players.map((player) => [player.id, { kills: 0, loot: 0 }])) as Record<
+    string,
+    ReplayEntityStats
+  >;
+
+  for (const event of match.events) {
+    const item = stats[event.playerId];
+    if (!item) {
+      continue;
+    }
+
+    if (event.event === 'Kill' || event.event === 'BotKill') {
+      item.kills += 1;
+    } else if (event.event === 'Loot') {
+      item.loot += 1;
+    }
+  }
+
+  return stats;
+});
 
 const eventFeed = computed(() => {
   const match = currentMatch.value;
@@ -160,6 +201,10 @@ function renderCanvas(): void {
     selectedEvents: selectedEventSet.value,
     showEvents: showEvents.value,
     showTrails: showTrails.value,
+    showEntityLabels: showEntityLabels.value,
+    hoveredPlayerId: hoveredPlayerId.value,
+    hoveredEvent: hoveredEvent.value,
+    entityStats: entityStats.value,
     pointLimit: replayPointLimit.value,
     viewport: mapViewport.value,
   });
@@ -181,6 +226,7 @@ function togglePlayback(): void {
 function resetPlayback(): void {
   stopPlayback();
   currentTime.value = 0;
+  hoveredReplayTarget.value = undefined;
   queueRender();
 }
 
@@ -217,6 +263,149 @@ function playerLabel(playerId: string): string {
   return currentMatch.value?.players.find((player) => player.id === playerId)?.label ?? playerId;
 }
 
+function statsFor(playerId: string): ReplayEntityStats {
+  return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
+}
+
+function seekToEvent(event: ReplayEvent): void {
+  const match = currentMatch.value;
+  if (!match) {
+    return;
+  }
+
+  stopPlayback();
+  currentTime.value = Math.min(match.durationMs, Math.max(0, event.t));
+  queueRender();
+}
+
+function handleReplayPointerDown(event: PointerEvent): void {
+  pointerStartPoint = getCanvasPoint(event);
+  didDragPointer = false;
+  handleCanvasPointerDown(event);
+}
+
+function handleReplayPointerMove(event: PointerEvent): void {
+  const point = getCanvasPoint(event);
+  if (pointerStartPoint && point && distance(pointerStartPoint, point) > 5) {
+    didDragPointer = true;
+  }
+
+  handleCanvasPointerMove(event);
+
+  if (didDragPointer) {
+    setHoveredReplayTarget(undefined);
+    return;
+  }
+
+  if (point) {
+    updateHoverTarget(point);
+  }
+}
+
+function handleReplayPointerEnd(event: PointerEvent): void {
+  const point = getCanvasPoint(event);
+  const clickTarget =
+    pointerStartPoint && point && !didDragPointer && distance(pointerStartPoint, point) <= 5
+      ? getInteractionTarget(point)
+      : undefined;
+
+  handleCanvasPointerEnd(event);
+  pointerStartPoint = undefined;
+  didDragPointer = false;
+
+  if (clickTarget?.type === 'event') {
+    setHoveredReplayTarget(clickTarget);
+    seekToEvent(clickTarget.event);
+    return;
+  }
+
+  if (point) {
+    updateHoverTarget(point);
+  }
+}
+
+function handleReplayPointerCancel(event: PointerEvent): void {
+  handleCanvasPointerEnd(event);
+  pointerStartPoint = undefined;
+  didDragPointer = false;
+  setHoveredReplayTarget(undefined);
+}
+
+function clearHoverTarget(): void {
+  if (!isPanning.value) {
+    setHoveredReplayTarget(undefined);
+  }
+}
+
+function updateHoverTarget(point: { x: number; y: number }): void {
+  setHoveredReplayTarget(getInteractionTarget(point));
+}
+
+function setHoveredReplayTarget(target: ReplayInteractionTarget | undefined): void {
+  if (sameInteractionTarget(hoveredReplayTarget.value, target)) {
+    return;
+  }
+
+  hoveredReplayTarget.value = target;
+  queueRender();
+}
+
+function getInteractionTarget(point: { x: number; y: number }): ReplayInteractionTarget | undefined {
+  const canvas = canvasRef.value;
+  const match = currentMatch.value;
+  if (!canvas || !match) {
+    return undefined;
+  }
+
+  return getReplayInteractionTarget({
+    canvas,
+    match,
+    currentTime: currentTime.value,
+    selectedPlayerIds: selectedPlayerSet.value,
+    selectedEvents: selectedEventSet.value,
+    showEvents: showEvents.value,
+    point,
+    pointLimit: replayPointLimit.value,
+    viewport: mapViewport.value,
+  });
+}
+
+function getCanvasPoint(event: PointerEvent): { x: number; y: number } | undefined {
+  const canvas = canvasRef.value;
+  if (!canvas) {
+    return undefined;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
+}
+
+function sameInteractionTarget(
+  current: ReplayInteractionTarget | undefined,
+  next: ReplayInteractionTarget | undefined,
+): boolean {
+  if (!current || !next) {
+    return current === next;
+  }
+
+  if (current.type !== next.type || current.playerId !== next.playerId) {
+    return false;
+  }
+
+  if (current.type === 'event' && next.type === 'event') {
+    return current.event === next.event;
+  }
+
+  return true;
+}
+
+function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 watch(
   currentMatch,
   (match) => {
@@ -243,6 +432,7 @@ watch(
     showHumans,
     showBots,
     showTrails,
+    showEntityLabels,
     replayPointLimit,
   ],
   () => {
@@ -333,12 +523,13 @@ onBeforeUnmount(() => {
           <canvas
             ref="canvasRef"
             class="replay-canvas"
-            :class="{ 'is-panning': isPanning }"
+            :class="{ 'is-panning': isPanning, 'has-event-hover': isEventTargetHovered }"
             @wheel.prevent="handleCanvasWheel"
-            @pointerdown="handleCanvasPointerDown"
-            @pointermove="handleCanvasPointerMove"
-            @pointerup="handleCanvasPointerEnd"
-            @pointercancel="handleCanvasPointerEnd"
+            @pointerdown="handleReplayPointerDown"
+            @pointermove="handleReplayPointerMove"
+            @pointerup="handleReplayPointerEnd"
+            @pointercancel="handleReplayPointerCancel"
+            @pointerleave="clearHoverTarget"
             @lostpointercapture="handleCanvasPointerEnd"
           />
         </div>
@@ -374,11 +565,17 @@ onBeforeUnmount(() => {
         <section class="control-block event-feed-block">
           <label class="field-label">Event Feed</label>
           <div class="event-list">
-            <div v-for="event in eventFeed" :key="`${event.playerId}-${event.t}-${event.event}`" class="event-row">
+            <button
+              v-for="event in eventFeed"
+              :key="`${event.playerId}-${event.t}-${event.event}`"
+              type="button"
+              class="event-row event-row-button"
+              @click="seekToEvent(event)"
+            >
               <span class="event-time">{{ formatTime(event.t) }}</span>
               <span class="event-name">{{ event.event }}</span>
               <span class="event-player">{{ playerLabel(event.playerId) }}</span>
-            </div>
+            </button>
             <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
           </div>
         </section>
@@ -398,6 +595,7 @@ onBeforeUnmount(() => {
           <el-switch v-model="showBots" active-text="Bots" />
           <el-switch v-model="showTrails" active-text="Trails" />
           <el-switch v-model="showEvents" active-text="Events" />
+          <el-switch v-model="showEntityLabels" active-text="Labels" />
         </section>
 
         <section class="control-block">
@@ -426,7 +624,7 @@ onBeforeUnmount(() => {
           <el-collapse v-model="openPlayerSections" class="side-collapse">
             <el-collapse-item name="players">
               <template #title>
-                <span class="collapse-title">Players</span>
+                <span class="collapse-title">Entities</span>
               </template>
               <div class="block-header">
                 <span class="selected-count">{{ activePlayers }} selected</span>
@@ -436,8 +634,14 @@ onBeforeUnmount(() => {
                 <el-checkbox v-for="player in visiblePlayers" :key="player.id" :value="player.id">
                   <span class="player-option">
                     <span class="player-swatch" :style="{ backgroundColor: player.color }" />
-                    <span>{{ player.label }}</span>
-                    <span class="player-type">{{ player.type }}</span>
+                    <span class="entity-main">
+                      <span class="entity-label">{{ player.label }}</span>
+                      <span class="player-type">{{ player.type }}</span>
+                    </span>
+                    <span class="entity-counts">
+                      <span>Kills {{ statsFor(player.id).kills }}</span>
+                      <span>Loot {{ statsFor(player.id).loot }}</span>
+                    </span>
                   </span>
                 </el-checkbox>
               </el-checkbox-group>

@@ -390,6 +390,30 @@ body {
   font-size: 12px;
 }
 
+.entity-main {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.entity-label {
+  min-width: 0;
+  overflow: hidden;
+  color: #172033;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity-counts {
+  display: grid;
+  gap: 2px;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .stage-column {
   grid-area: map;
   display: grid;
@@ -450,6 +474,10 @@ body {
 .replay-canvas.is-panning,
 .heatmap-canvas.is-panning {
   cursor: grabbing;
+}
+
+.replay-canvas.has-event-hover {
+  cursor: pointer;
 }
 
 .timeline {
@@ -526,6 +554,21 @@ body {
   background: #ffffff;
   border: 1px solid #e3e7ee;
   border-radius: 8px;
+}
+
+.event-row-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.event-row-button:hover,
+.event-row-button:focus-visible {
+  border-color: #94a3b8;
+  background: #f8fafc;
+  outline: none;
 }
 
 .event-time {

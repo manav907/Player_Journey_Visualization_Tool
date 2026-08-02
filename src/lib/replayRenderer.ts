@@ -1,5 +1,5 @@
 import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
-import type { MapViewport } from './useMapViewport';
+import { getMapStage, type MapStage, type MapViewport } from './useMapViewport';
 
 const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
 const DEATH_EVENTS = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
@@ -14,6 +14,8 @@ const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
 const HUMAN_MARKER_RADIUS = 7;
 const BOT_MARKER_SIZE = 8;
 const EVENT_MARKER_SIZE = 12;
+const ENTITY_HIT_RADIUS = 14;
+const EVENT_HIT_RADIUS = 14;
 
 export interface ReplayDrawOptions {
   canvas: HTMLCanvasElement;
@@ -24,8 +26,48 @@ export interface ReplayDrawOptions {
   selectedEvents: Set<ReplayEventName>;
   showEvents: boolean;
   showTrails: boolean;
+  showEntityLabels?: boolean;
+  hoveredPlayerId?: string;
+  hoveredEvent?: ReplayEvent;
+  entityStats?: Record<string, ReplayEntityStats>;
   pointLimit?: number;
   viewport?: ReplayViewport;
+}
+
+export interface ReplayEntityStats {
+  kills: number;
+  loot: number;
+}
+
+export type ReplayInteractionTarget =
+  | {
+      type: 'entity';
+      playerId: string;
+    }
+  | {
+      type: 'event';
+      playerId: string;
+      event: ReplayEvent;
+    };
+
+export interface ReplayHitTestOptions {
+  canvas: HTMLCanvasElement;
+  match: ReplayMatch;
+  currentTime: number;
+  selectedPlayerIds: Set<string>;
+  selectedEvents: Set<ReplayEventName>;
+  showEvents: boolean;
+  point: { x: number; y: number };
+  pointLimit?: number;
+  viewport?: ReplayViewport;
+}
+
+interface ReplayMarkerQueryOptions {
+  match: ReplayMatch;
+  currentTime: number;
+  selectedPlayerIds: Set<string>;
+  selectedEvents: Set<ReplayEventName>;
+  pointLimit?: number;
 }
 
 export type ReplayViewport = MapViewport;
@@ -50,18 +92,14 @@ export function drawReplay(options: ReplayDrawOptions): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
 
-  const padding = 18;
-  const side = Math.max(280, Math.min(width, height) - padding * 2);
-  const left = (width - side) / 2;
-  const top = (height - side) / 2;
-  const stage = { left, top, side };
+  const stage = getReplayStage(canvas);
 
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(left, top, side, side);
+  ctx.rect(stage.left, stage.top, stage.side, stage.side);
   ctx.clip();
 
   const viewport = normalizeViewport(options.viewport);
@@ -78,17 +116,29 @@ export function drawReplay(options: ReplayDrawOptions): void {
   }
 
   drawCurrentPlayers(ctx, options, stage, viewport);
+  drawHoverTooltip(ctx, options, stage, viewport);
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(left, top, side, side);
+  ctx.strokeRect(stage.left, stage.top, stage.side, stage.side);
+}
+
+export function getReplayInteractionTarget(options: ReplayHitTestOptions): ReplayInteractionTarget | undefined {
+  const stage = getReplayStage(options.canvas);
+  const viewport = normalizeViewport(options.viewport);
+  const eventTarget = getEventMarkerTarget(options, stage, viewport);
+  if (eventTarget) {
+    return eventTarget;
+  }
+
+  return getEntityTarget(options, stage, viewport);
 }
 
 function drawMap(
   ctx: CanvasRenderingContext2D,
   mapImage: HTMLImageElement | undefined,
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
 ): void {
   if (mapImage?.complete && mapImage.naturalWidth > 0) {
     ctx.drawImage(mapImage, stage.left, stage.top, stage.side, stage.side);
@@ -120,7 +170,7 @@ function drawMap(
 function drawTrails(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
   viewport: ReplayViewport,
 ): void {
   const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
@@ -164,30 +214,10 @@ function drawTrails(
 function drawEventMarkers(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
   viewport: ReplayViewport,
 ): void {
-  const playersById = new Map(options.match.players.map((player) => [player.id, player]));
-  const trailStartByPlayer = getTrailStartByPlayer(options);
-  const markers = options.match.events
-    .map((event) => ({ event }))
-    .filter(({ event }) => {
-      const player = playersById.get(event.playerId);
-      if (!player) {
-        return false;
-      }
-
-      const pointLimit = getPointLimit(options.pointLimit);
-      return (
-        !POSITION_EVENTS.has(event.event) &&
-        event.t <= options.currentTime &&
-        options.selectedPlayerIds.has(event.playerId) &&
-        options.selectedEvents.has(event.event) &&
-        isVisibleEventMarker(event, trailStartByPlayer.get(event.playerId), pointLimit)
-      );
-    });
-
-  for (const { event } of markers) {
+  for (const event of getVisibleMarkerEvents(options)) {
     const point = toStagePoint(event, stage, viewport);
     const color = EVENT_COLORS[event.event] || '#f8fafc';
 
@@ -198,7 +228,7 @@ function drawEventMarkers(
 function drawCurrentPlayers(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
   viewport: ReplayViewport,
 ): void {
   const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
@@ -221,13 +251,9 @@ function drawCurrentPlayers(
       drawHumanMarker(ctx, point.x, point.y, player.color);
     }
 
-    ctx.font = '12px Inter, system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    const labelWidth = ctx.measureText(player.label).width + 12;
-    ctx.fillRect(point.x + 10, point.y - 10, labelWidth, 20);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(player.label, point.x + 16, point.y);
+    if (options.showEntityLabels && options.hoveredPlayerId !== player.id) {
+      drawTooltip(ctx, point.x, point.y, [player.label], false);
+    }
   }
 }
 
@@ -324,6 +350,114 @@ function drawMarkerX(ctx: CanvasRenderingContext2D, x: number, y: number, size: 
   ctx.lineCap = 'butt';
 }
 
+function drawHoverTooltip(
+  ctx: CanvasRenderingContext2D,
+  options: ReplayDrawOptions,
+  stage: MapStage,
+  viewport: ReplayViewport,
+): void {
+  if (options.hoveredEvent) {
+    if (!getVisibleMarkerEvents(options).includes(options.hoveredEvent)) {
+      return;
+    }
+
+    const point = toStagePoint(options.hoveredEvent, stage, viewport);
+    const player = options.match.players.find((item) => item.id === options.hoveredEvent?.playerId);
+    const stats = getEntityStats(options, options.hoveredEvent.playerId);
+    drawTooltip(ctx, point.x, point.y, [
+      String(options.hoveredEvent.event),
+      player?.label ?? options.hoveredEvent.playerId,
+      `Kills ${stats.kills} | Loot ${stats.loot}`,
+    ]);
+    return;
+  }
+
+  if (!options.hoveredPlayerId) {
+    return;
+  }
+
+  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+  if (deadPlayerIds.has(options.hoveredPlayerId)) {
+    return;
+  }
+
+  const player = options.match.players.find((item) => item.id === options.hoveredPlayerId);
+  if (!player || !options.selectedPlayerIds.has(player.id)) {
+    return;
+  }
+
+  const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
+  const current = positions[positions.length - 1];
+  if (!current) {
+    return;
+  }
+
+  const point = toStagePoint(current, stage, viewport);
+  const stats = getEntityStats(options, player.id);
+  drawTooltip(ctx, point.x, point.y, [player.label, `Kills ${stats.kills} | Loot ${stats.loot}`]);
+}
+
+function drawTooltip(
+  ctx: CanvasRenderingContext2D,
+  anchorX: number,
+  anchorY: number,
+  lines: string[],
+  emphasized = true,
+): void {
+  if (lines.length === 0) {
+    return;
+  }
+
+  const fonts = lines.map((_, index) =>
+    index === 0 && emphasized ? '700 12px Inter, system-ui, sans-serif' : '12px Inter, system-ui, sans-serif',
+  );
+  const lineHeight = 15;
+  const paddingX = 8;
+  const paddingY = 6;
+
+  let maxWidth = 0;
+  lines.forEach((line, index) => {
+    ctx.font = fonts[index];
+    maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+  });
+
+  const width = Math.ceil(maxWidth + paddingX * 2);
+  const height = paddingY * 2 + lineHeight * lines.length;
+  const canvasSize = getCanvasCssSize(ctx.canvas);
+  let left = anchorX + 14;
+  let top = anchorY - height - 12;
+
+  if (left + width > canvasSize.width - 4) {
+    left = anchorX - width - 14;
+  }
+
+  if (top < 4) {
+    top = anchorY + 14;
+  }
+
+  left = Math.max(4, Math.min(left, canvasSize.width - width - 4));
+  top = Math.max(4, Math.min(top, canvasSize.height - height - 4));
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textBaseline = 'top';
+  lines.forEach((line, index) => {
+    ctx.font = fonts[index];
+    ctx.fillStyle = index === 0 ? '#ffffff' : '#cbd5e1';
+    ctx.fillText(line, left + paddingX, top + paddingY + index * lineHeight);
+  });
+}
+
+function getEntityStats(options: ReplayDrawOptions, playerId: string): ReplayEntityStats {
+  return options.entityStats?.[playerId] ?? { kills: 0, loot: 0 };
+}
+
 function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
   return events
     .filter((event) => event.playerId === playerId && POSITION_EVENTS.has(event.event) && event.t <= currentTime)
@@ -344,7 +478,7 @@ function getDeadPlayerIds(events: ReplayEvent[], currentTime: number): Set<strin
 
 function toStagePoint(
   event: ReplayEvent,
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
   viewport: ReplayViewport,
 ): { x: number; y: number } {
   return {
@@ -362,7 +496,7 @@ function normalizeViewport(viewport: ReplayViewport | undefined): ReplayViewport
 }
 
 function getMapArea(
-  stage: { left: number; top: number; side: number },
+  stage: MapStage,
   viewport: ReplayViewport,
 ): { left: number; top: number; side: number } {
   return {
@@ -388,7 +522,7 @@ function getPointLimit(limit: number | undefined): number {
   return Math.max(0, Math.floor(limit));
 }
 
-function getTrailStartByPlayer(options: ReplayDrawOptions): Map<string, ReplayEvent> {
+function getTrailStartByPlayer(options: ReplayMarkerQueryOptions): Map<string, ReplayEvent> {
   const trailStartByPlayer = new Map<string, ReplayEvent>();
   const pointLimit = getPointLimit(options.pointLimit);
   if (pointLimit <= 0) {
@@ -409,6 +543,27 @@ function getTrailStartByPlayer(options: ReplayDrawOptions): Map<string, ReplayEv
   return trailStartByPlayer;
 }
 
+function getVisibleMarkerEvents(options: ReplayMarkerQueryOptions): ReplayEvent[] {
+  const playersById = new Map(options.match.players.map((player) => [player.id, player]));
+  const trailStartByPlayer = getTrailStartByPlayer(options);
+  const pointLimit = getPointLimit(options.pointLimit);
+
+  return options.match.events.filter((event) => {
+    const player = playersById.get(event.playerId);
+    if (!player) {
+      return false;
+    }
+
+    return (
+      !POSITION_EVENTS.has(event.event) &&
+      event.t <= options.currentTime &&
+      options.selectedPlayerIds.has(event.playerId) &&
+      options.selectedEvents.has(event.event) &&
+      isVisibleEventMarker(event, trailStartByPlayer.get(event.playerId), pointLimit)
+    );
+  });
+}
+
 function isInsideTrailWindow(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
   if (limit <= 0) {
     return false;
@@ -427,6 +582,71 @@ function isVisibleEventMarker(event: ReplayEvent, trailStart: ReplayEvent | unde
   }
 
   return isInsideTrailWindow(event, trailStart, limit);
+}
+
+function getEventMarkerTarget(
+  options: ReplayHitTestOptions,
+  stage: MapStage,
+  viewport: ReplayViewport,
+): ReplayInteractionTarget | undefined {
+  if (!options.showEvents) {
+    return undefined;
+  }
+
+  const events = getVisibleMarkerEvents(options);
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    const point = toStagePoint(event, stage, viewport);
+    if (distance(options.point, point) <= EVENT_HIT_RADIUS) {
+      return { type: 'event', playerId: event.playerId, event };
+    }
+  }
+
+  return undefined;
+}
+
+function getEntityTarget(
+  options: ReplayHitTestOptions,
+  stage: MapStage,
+  viewport: ReplayViewport,
+): ReplayInteractionTarget | undefined {
+  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+
+  for (let index = options.match.players.length - 1; index >= 0; index -= 1) {
+    const player = options.match.players[index];
+    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
+      continue;
+    }
+
+    const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
+    const current = positions[positions.length - 1];
+    if (!current) {
+      continue;
+    }
+
+    const point = toStagePoint(current, stage, viewport);
+    if (distance(options.point, point) <= ENTITY_HIT_RADIUS) {
+      return { type: 'entity', playerId: player.id };
+    }
+  }
+
+  return undefined;
+}
+
+function getReplayStage(canvas: HTMLCanvasElement): MapStage {
+  return getMapStage(canvas, { padding: 18, minSide: 280 });
+}
+
+function getCanvasCssSize(canvas: HTMLCanvasElement): { width: number; height: number } {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    width: Math.max(360, Math.floor(rect.width)),
+    height: Math.max(360, Math.floor(rect.height)),
+  };
+}
+
+function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 function getEventSequence(event: ReplayEvent, fallbackIndex: number): number {
