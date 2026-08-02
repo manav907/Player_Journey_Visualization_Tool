@@ -239,6 +239,41 @@ body {
   margin-bottom: 8px;
 }
 
+.side-collapse {
+  border-top: 0;
+  border-bottom: 0;
+}
+
+.side-collapse .el-collapse-item__header {
+  height: 28px;
+  color: #475569;
+  background: transparent;
+  border-bottom: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.side-collapse .el-collapse-item__wrap {
+  background: transparent;
+  border-bottom: 0;
+}
+
+.side-collapse .el-collapse-item__content {
+  padding-bottom: 0;
+}
+
+.collapse-title {
+  line-height: 1.2;
+}
+
+.selected-count {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .player-list,
 .event-filter-list {
   display: grid;

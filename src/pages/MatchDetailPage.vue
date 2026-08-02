@@ -19,6 +19,7 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
 const selectedEvents = ref<ReplayEventName[]>([...eventFilters]);
+const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
 const playbackSpeed = ref(1);
 const isPlaying = ref(false);
@@ -519,28 +520,35 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="control-block">
-          <div class="block-header">
-            <label class="field-label">Players</label>
-            <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
-          </div>
-          <el-checkbox-group v-model="selectedPlayers" class="player-list">
-            <el-checkbox v-for="player in visiblePlayers" :key="player.id" :label="player.id">
-              <span class="player-option">
-                <span class="player-swatch" :style="{ backgroundColor: player.color }" />
-                <span>{{ player.label }}</span>
-                <span class="player-type">{{ player.type }}</span>
-              </span>
-            </el-checkbox>
-          </el-checkbox-group>
-        </section>
-
-        <section class="control-block">
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
             <el-checkbox v-for="eventName in eventFilters" :key="eventName" :label="eventName">
               {{ eventName }}
             </el-checkbox>
           </el-checkbox-group>
+        </section>
+
+        <section class="control-block players-collapse-block">
+          <el-collapse v-model="openPlayerSections" class="side-collapse">
+            <el-collapse-item name="players">
+              <template #title>
+                <span class="collapse-title">Players</span>
+              </template>
+              <div class="block-header">
+                <span class="selected-count">{{ activePlayers }} selected</span>
+                <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
+              </div>
+              <el-checkbox-group v-model="selectedPlayers" class="player-list">
+                <el-checkbox v-for="player in visiblePlayers" :key="player.id" :label="player.id">
+                  <span class="player-option">
+                    <span class="player-swatch" :style="{ backgroundColor: player.color }" />
+                    <span>{{ player.label }}</span>
+                    <span class="player-type">{{ player.type }}</span>
+                  </span>
+                </el-checkbox>
+              </el-checkbox-group>
+            </el-collapse-item>
+          </el-collapse>
         </section>
 
         <section class="control-block match-info-block">
