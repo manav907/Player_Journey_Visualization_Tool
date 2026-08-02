@@ -256,11 +256,11 @@ body {
   opacity: 0.58;
 }
 
-.tanstack-row:nth-child(odd) {
+.tanstack-row.is-odd {
   --tanstack-row-bg: #ffffff;
 }
 
-.tanstack-row:nth-child(even) {
+.tanstack-row.is-even {
   --tanstack-row-bg: #f8fafc;
 }
 
@@ -278,6 +278,16 @@ body {
 
 .tanstack-table-shell.is-row-clickable .tanstack-row:hover {
   --tanstack-row-bg: #eef4ff;
+}
+
+.tanstack-spacer-row {
+  pointer-events: none;
+}
+
+.tanstack-spacer-cell {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .tanstack-cell-content {

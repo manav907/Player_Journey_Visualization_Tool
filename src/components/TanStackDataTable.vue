@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CaretBottom, CaretTop } from '@element-plus/icons-vue';
 import { FlexRender, type Table as TanStackTable } from '@tanstack/vue-table';
 import { logDevClick } from '../lib/devUiTrace';
@@ -23,10 +23,18 @@ const props = withDefaults(
     table: TanStackTable<any>;
     emptyLabel?: string;
     rowClickable?: boolean;
+    virtualizeRows?: boolean;
+    virtualizationThreshold?: number;
+    estimatedRowHeight?: number;
+    rowOverscan?: number;
   }>(),
   {
     emptyLabel: 'No rows found.',
     rowClickable: false,
+    virtualizeRows: true,
+    virtualizationThreshold: 100,
+    estimatedRowHeight: 44,
+    rowOverscan: 8,
   },
 );
 
@@ -38,6 +46,47 @@ const emit = defineEmits<{
 const headerGroups = computed(() => props.table.getHeaderGroups());
 const rows = computed(() => props.table.getRowModel().rows);
 const leafColumnCount = computed(() => props.table.getVisibleLeafColumns().length);
+const scrollContainer = ref<HTMLDivElement | null>(null);
+const sampleRowElement = ref<HTMLTableRowElement | null>(null);
+const viewportHeight = ref(0);
+const scrollTop = ref(0);
+const measuredRowHeight = ref(props.estimatedRowHeight);
+
+const activeViewportHeight = computed(() =>
+  viewportHeight.value > 0 ? viewportHeight.value : props.estimatedRowHeight * 12,
+);
+const activeRowHeight = computed(() => Math.max(1, measuredRowHeight.value || props.estimatedRowHeight));
+const shouldVirtualize = computed(() => props.virtualizeRows && rows.value.length >= props.virtualizationThreshold);
+const maxScrollTop = computed(() =>
+  Math.max(0, rows.value.length * activeRowHeight.value - activeViewportHeight.value),
+);
+const effectiveScrollTop = computed(() => Math.min(scrollTop.value, maxScrollTop.value));
+const visibleRowStart = computed(() => {
+  if (!shouldVirtualize.value) {
+    return 0;
+  }
+
+  return Math.max(0, Math.floor(effectiveScrollTop.value / activeRowHeight.value) - props.rowOverscan);
+});
+const visibleRowEnd = computed(() => {
+  if (!shouldVirtualize.value) {
+    return rows.value.length;
+  }
+
+  return Math.min(
+    rows.value.length,
+    Math.ceil((effectiveScrollTop.value + activeViewportHeight.value) / activeRowHeight.value) + props.rowOverscan,
+  );
+});
+const visibleRows = computed(() => rows.value.slice(visibleRowStart.value, visibleRowEnd.value));
+const topSpacerHeight = computed(() =>
+  shouldVirtualize.value ? visibleRowStart.value * activeRowHeight.value : 0,
+);
+const bottomSpacerHeight = computed(() =>
+  shouldVirtualize.value ? Math.max(0, (rows.value.length - visibleRowEnd.value) * activeRowHeight.value) : 0,
+);
+
+let resizeObserver: ResizeObserver | null = null;
 
 function getColumnMeta(columnLike: { columnDef: { meta?: unknown } }): TableColumnMeta {
   return (columnLike.columnDef.meta ?? {}) as TableColumnMeta;
@@ -96,11 +145,82 @@ function handleRowClick(row: any, event: MouseEvent): void {
   logDevClick('table.row-click', event, { rowId: row.id });
   emit('row-click', row.original);
 }
+
+function syncViewportMetrics(): void {
+  if (!scrollContainer.value) {
+    return;
+  }
+
+  viewportHeight.value = scrollContainer.value.clientHeight;
+  scrollTop.value = scrollContainer.value.scrollTop;
+}
+
+function handleScroll(event: Event): void {
+  const target = event.currentTarget;
+  if (!(target instanceof HTMLDivElement)) {
+    return;
+  }
+
+  scrollTop.value = target.scrollTop;
+}
+
+function measureSampleRow(): void {
+  if (!sampleRowElement.value) {
+    return;
+  }
+
+  const nextHeight = Math.round(sampleRowElement.value.getBoundingClientRect().height);
+  if (nextHeight > 0) {
+    measuredRowHeight.value = nextHeight;
+  }
+}
+
+function setSampleRowElement(
+  element: Element | { $el?: Element } | null,
+  _refs?: Record<string, unknown>,
+): void {
+  sampleRowElement.value = element instanceof HTMLTableRowElement ? element : null;
+  measureSampleRow();
+}
+
+function getAbsoluteRowIndex(localIndex: number): number {
+  return shouldVirtualize.value ? visibleRowStart.value + localIndex : localIndex;
+}
+
+function getRowClasses(localIndex: number): string[] {
+  return [getAbsoluteRowIndex(localIndex) % 2 === 0 ? 'is-odd' : 'is-even'];
+}
+
+onMounted(() => {
+  syncViewportMetrics();
+
+  if (typeof ResizeObserver !== 'undefined' && scrollContainer.value) {
+    resizeObserver = new ResizeObserver(() => {
+      syncViewportMetrics();
+    });
+    resizeObserver.observe(scrollContainer.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
+watch(
+  () => [rows.value.length, shouldVirtualize.value],
+  async () => {
+    await nextTick();
+    syncViewportMetrics();
+    measureSampleRow();
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
   <section class="tanstack-table-shell" :class="{ 'is-row-clickable': rowClickable }">
-    <div class="tanstack-table-scroll">
+    <div ref="scrollContainer" class="tanstack-table-scroll" @scroll="handleScroll">
       <table class="tanstack-table">
         <thead>
           <tr v-for="headerGroup in headerGroups" :key="headerGroup.id">
@@ -148,10 +268,19 @@ function handleRowClick(row: any, event: MouseEvent): void {
           </tr>
         </thead>
         <tbody v-if="rows.length">
+          <tr v-if="shouldVirtualize && topSpacerHeight > 0" class="tanstack-spacer-row" aria-hidden="true">
+            <td
+              class="tanstack-spacer-cell"
+              :colspan="leafColumnCount"
+              :style="{ height: `${topSpacerHeight}px` }"
+            />
+          </tr>
           <tr
-            v-for="row in rows"
+            v-for="(row, localIndex) in visibleRows"
             :key="row.id"
             class="tanstack-row"
+            :class="getRowClasses(localIndex)"
+            :ref="localIndex === 0 ? setSampleRowElement : undefined"
             @click="handleRowClick(row, $event)"
           >
             <td
@@ -165,6 +294,13 @@ function handleRowClick(row: any, event: MouseEvent): void {
                 <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
               </div>
             </td>
+          </tr>
+          <tr v-if="shouldVirtualize && bottomSpacerHeight > 0" class="tanstack-spacer-row" aria-hidden="true">
+            <td
+              class="tanstack-spacer-cell"
+              :colspan="leafColumnCount"
+              :style="{ height: `${bottomSpacerHeight}px` }"
+            />
           </tr>
         </tbody>
         <tbody v-else>
