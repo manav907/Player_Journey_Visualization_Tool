@@ -304,6 +304,24 @@ body {
   margin-bottom: 8px;
 }
 
+.point-limit-controls {
+  display: grid;
+  gap: 12px;
+}
+
+.point-limit-row .block-header {
+  margin-bottom: 0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.point-limit-row .el-slider {
+  --el-slider-button-size: 14px;
+  margin-top: 0;
+}
+
 .side-collapse {
   border-top: 0;
   border-bottom: 0;

@@ -13,6 +13,11 @@ const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
 const HUMAN_MARKER_RADIUS = 7;
 const BOT_MARKER_SIZE = 8;
 
+export interface ReplayPointLimits {
+  human: number;
+  bot: number;
+}
+
 export interface ReplayDrawOptions {
   canvas: HTMLCanvasElement;
   mapImage?: HTMLImageElement;
@@ -22,6 +27,8 @@ export interface ReplayDrawOptions {
   selectedEvents: Set<ReplayEventName>;
   showEvents: boolean;
   showTrails: boolean;
+  trailPointLimits?: ReplayPointLimits;
+  eventPointLimits?: ReplayPointLimits;
   viewport?: ReplayViewport;
 }
 
@@ -125,7 +132,12 @@ function drawTrails(
       continue;
     }
 
-    const trail = getPlayerPositions(options.match.events, player.id, options.currentTime);
+    const pointLimit = getPointLimit(options.trailPointLimits, player.type);
+    if (pointLimit <= 1) {
+      continue;
+    }
+
+    const trail = limitEvents(getPlayerPositions(options.match.events, player.id, options.currentTime), pointLimit);
     if (trail.length < 2) {
       continue;
     }
@@ -157,15 +169,27 @@ function drawEventMarkers(
   stage: { left: number; top: number; side: number },
   viewport: ReplayViewport,
 ): void {
-  const markers = options.match.events.filter(
-    (event) =>
-      !POSITION_EVENTS.has(event.event) &&
-      event.t <= options.currentTime &&
-      options.selectedPlayerIds.has(event.playerId) &&
-      options.selectedEvents.has(event.event),
-  );
+  const playersById = new Map(options.match.players.map((player) => [player.id, player]));
+  const currentSequence = getCurrentSequence(options.match.events, options.currentTime);
+  const markers = options.match.events
+    .map((event, index) => ({ event, index }))
+    .filter(({ event, index }) => {
+      const player = playersById.get(event.playerId);
+      if (!player) {
+        return false;
+      }
 
-  for (const event of markers) {
+      const pointLimit = getPointLimit(options.eventPointLimits, player.type);
+      return (
+        !POSITION_EVENTS.has(event.event) &&
+        event.t <= options.currentTime &&
+        options.selectedPlayerIds.has(event.playerId) &&
+        options.selectedEvents.has(event.event) &&
+        isWithinPointLimit(event, index, currentSequence, pointLimit)
+      );
+    });
+
+  for (const { event } of markers) {
     const point = toStagePoint(event, stage, viewport);
     const color = EVENT_COLORS[event.event] || '#f8fafc';
 
@@ -251,7 +275,7 @@ function drawBotMarker(ctx: CanvasRenderingContext2D, x: number, y: number, colo
 function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
   return events
     .filter((event) => event.playerId === playerId && POSITION_EVENTS.has(event.event) && event.t <= currentTime)
-    .sort((a, b) => a.t - b.t);
+    .sort(compareReplayEvents);
 }
 
 function toStagePoint(
@@ -282,4 +306,51 @@ function getMapArea(
     top: stage.top + viewport.offsetY,
     side: stage.side * viewport.scale,
   };
+}
+
+function limitEvents<T>(events: T[], limit: number): T[] {
+  if (!Number.isFinite(limit)) {
+    return events;
+  }
+
+  return events.slice(-limit);
+}
+
+function getPointLimit(limits: ReplayPointLimits | undefined, playerType: 'human' | 'bot'): number {
+  const limit = limits?.[playerType];
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return Math.max(0, Math.floor(limit));
+}
+
+function getCurrentSequence(events: ReplayEvent[], currentTime: number): number {
+  let currentSequence = -1;
+  events.forEach((event, index) => {
+    if (event.t <= currentTime) {
+      currentSequence = Math.max(currentSequence, getEventSequence(event, index));
+    }
+  });
+  return currentSequence;
+}
+
+function isWithinPointLimit(event: ReplayEvent, eventIndex: number, currentSequence: number, limit: number): boolean {
+  if (limit <= 0) {
+    return false;
+  }
+
+  if (!Number.isFinite(limit)) {
+    return true;
+  }
+
+  return currentSequence - getEventSequence(event, eventIndex) < limit;
+}
+
+function getEventSequence(event: ReplayEvent, fallbackIndex: number): number {
+  return typeof event.sequence === 'number' ? event.sequence : fallbackIndex;
+}
+
+function compareReplayEvents(a: ReplayEvent, b: ReplayEvent): number {
+  return a.t - b.t || getEventSequence(a, 0) - getEventSequence(b, 0);
 }

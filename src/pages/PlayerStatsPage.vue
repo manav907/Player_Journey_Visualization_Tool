@@ -295,9 +295,9 @@ onMounted(() => {
           </el-select>
 
           <el-radio-group v-model="selectedPlayerType">
-            <el-radio-button label="human">Humans</el-radio-button>
-            <el-radio-button label="bot">Bots</el-radio-button>
-            <el-radio-button label="all">All</el-radio-button>
+            <el-radio-button value="human">Humans</el-radio-button>
+            <el-radio-button value="bot">Bots</el-radio-button>
+            <el-radio-button value="all">All</el-radio-button>
           </el-radio-group>
 
           <el-input

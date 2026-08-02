@@ -443,7 +443,7 @@ onBeforeUnmount(() => {
         <section class="control-block">
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-            <el-checkbox v-for="eventName in heatmapEvents" :key="eventName" :label="eventName">
+            <el-checkbox v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
               <span class="heatmap-event-option">
                 <span class="event-swatch" :style="{ backgroundColor: heatmapColors[eventName] }" />
                 <span>{{ eventName }}</span>

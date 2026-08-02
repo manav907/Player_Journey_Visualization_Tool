@@ -28,6 +28,10 @@ const showHumans = ref(true);
 const showBots = ref(true);
 const showTrails = ref(true);
 const showEvents = ref(true);
+const humanTrailPointLimit = ref(80);
+const botTrailPointLimit = ref(80);
+const humanEventPointLimit = ref(40);
+const botEventPointLimit = ref(40);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -157,6 +161,14 @@ function renderCanvas(): void {
     selectedEvents: selectedEventSet.value,
     showEvents: showEvents.value,
     showTrails: showTrails.value,
+    trailPointLimits: {
+      human: humanTrailPointLimit.value,
+      bot: botTrailPointLimit.value,
+    },
+    eventPointLimits: {
+      human: humanEventPointLimit.value,
+      bot: botEventPointLimit.value,
+    },
     viewport: mapViewport.value,
   });
 }
@@ -231,7 +243,19 @@ watch(
 );
 
 watch(
-  [currentTime, selectedPlayers, selectedEvents, showEvents, showHumans, showBots, showTrails],
+  [
+    currentTime,
+    selectedPlayers,
+    selectedEvents,
+    showEvents,
+    showHumans,
+    showBots,
+    showTrails,
+    humanTrailPointLimit,
+    botTrailPointLimit,
+    humanEventPointLimit,
+    botEventPointLimit,
+  ],
   () => {
     if (!isPlaying.value) {
       queueRender();
@@ -388,9 +412,43 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="control-block">
+          <label class="field-label">Point Limits</label>
+          <div class="point-limit-controls">
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Human Trails</span>
+                <span class="selected-count">{{ humanTrailPointLimit }}</span>
+              </div>
+              <el-slider v-model="humanTrailPointLimit" :min="0" :max="250" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Bot Trails</span>
+                <span class="selected-count">{{ botTrailPointLimit }}</span>
+              </div>
+              <el-slider v-model="botTrailPointLimit" :min="0" :max="250" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Human Events</span>
+                <span class="selected-count">{{ humanEventPointLimit }}</span>
+              </div>
+              <el-slider v-model="humanEventPointLimit" :min="0" :max="250" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Bot Events</span>
+                <span class="selected-count">{{ botEventPointLimit }}</span>
+              </div>
+              <el-slider v-model="botEventPointLimit" :min="0" :max="250" :step="1" />
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block">
           <label class="field-label">Event Types</label>
           <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-            <el-checkbox v-for="eventName in eventFilters" :key="eventName" :label="eventName">
+            <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
               {{ eventName }}
             </el-checkbox>
           </el-checkbox-group>
@@ -407,7 +465,7 @@ onBeforeUnmount(() => {
                 <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
               </div>
               <el-checkbox-group v-model="selectedPlayers" class="player-list">
-                <el-checkbox v-for="player in visiblePlayers" :key="player.id" :label="player.id">
+                <el-checkbox v-for="player in visiblePlayers" :key="player.id" :value="player.id">
                   <span class="player-option">
                     <span class="player-swatch" :style="{ backgroundColor: player.color }" />
                     <span>{{ player.label }}</span>
