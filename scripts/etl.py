@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+MAP_CONFIGS = {
+    "AmbroseValley": {"imageSize": 1024, "originX": -370, "originZ": -473, "scale": 900},
+    "GrandRift": {"imageSize": 1024, "originX": -290, "originZ": -290, "scale": 581},
+    "Lockdown": {"imageSize": 1024, "originX": -500, "originZ": -500, "scale": 1000},
+}
+
+POSITION_EVENTS = {"Position", "BotPosition"}
+EVENT_COLORS = ["#0f766e", "#2563eb", "#be185d", "#d97706", "#64748b", "#7c3aed", "#0891b2"]
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Export match Parquet player events to frontend JSON.")
+    parser.add_argument("--input", default="data/telemetry", help="Player data folder.")
+    parser.add_argument("--output", default="public/data/matches.json", help="Output JSON path.")
+    parser.add_argument("--limit-files", type=int, default=0, help="Optional file limit for quick local runs.")
+    parser.add_argument("--limit-matches", type=int, default=10, help="Optional match limit for the exported JSON.")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    input_dir = Path(args.input)
+    output_path = Path(args.output)
+
+    try:
+        import pyarrow.parquet as pq
+    except ImportError as exc:
+        raise SystemExit("pyarrow is required. Install it with: python -m pip install -r requirements.txt") from exc
+
+    files = list(iter_player_files(input_dir))
+    if args.limit_files > 0:
+        files = files[: args.limit_files]
+
+    match_rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for file_path in files:
+        try:
+            table = pq.read_table(file_path)
+        except Exception:
+            continue
+
+        for row in table.to_pylist():
+            match_id = str(row.get("match_id", "")).replace(".nakama-0", "")
+            map_id = str(row.get("map_id", ""))
+            user_id = str(row.get("user_id", ""))
+
+            if not match_id or map_id not in MAP_CONFIGS or not user_id:
+                continue
+
+            event_name = decode_event(row.get("event"))
+            if not event_name:
+                continue
+
+            px, py = world_to_pixel(map_id, float(row.get("x") or 0), float(row.get("z") or 0))
+            match_rows[match_id].append(
+                {
+                    "rawTs": to_millis(row.get("ts")),
+                    "playerId": user_id,
+                    "event": event_name,
+                    "x": round(float(row.get("x") or 0), 3),
+                    "z": round(float(row.get("z") or 0), 3),
+                    "px": round(px, 2),
+                    "py": round(py, 2),
+                    "mapId": map_id,
+                }
+            )
+
+    matches = build_matches(match_rows)
+    if args.limit_matches > 0:
+        matches = matches[: args.limit_matches]
+
+    output = {
+        "version": 1,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "matches": matches,
+    }
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(output, indent=2), encoding="utf-8")
+    print(f"Wrote {len(matches)} matches to {output_path}")
+
+
+def iter_player_files(input_dir: Path) -> list[Path]:
+    ignored_parts = {"minimaps", "__pycache__"}
+    files = []
+    for path in input_dir.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(part in ignored_parts for part in path.parts):
+            continue
+        if path.name.lower().endswith((".md", ".zip", ".png", ".jpg", ".jpeg")):
+            continue
+        files.append(path)
+    return sorted(files)
+
+
+def decode_event(value: Any) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
+
+
+def to_millis(value: Any) -> int:
+    if isinstance(value, datetime):
+        return int(value.timestamp() * 1000)
+    return int(value or 0)
+
+
+def world_to_pixel(map_id: str, x: float, z: float) -> tuple[float, float]:
+    config = MAP_CONFIGS[map_id]
+    u = (x - config["originX"]) / config["scale"]
+    v = (z - config["originZ"]) / config["scale"]
+    return u * config["imageSize"], (1 - v) * config["imageSize"]
+
+
+def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    matches = []
+
+    for index, (match_id, rows) in enumerate(sorted(match_rows.items())):
+        if not rows:
+            continue
+
+        rows.sort(key=lambda row: row["rawTs"])
+        base_ts = rows[0]["rawTs"]
+        map_id = rows[0]["mapId"]
+        player_ids = sorted({row["playerId"] for row in rows})
+        players = [build_player(player_id, offset) for offset, player_id in enumerate(player_ids)]
+        events = []
+
+        for row in rows:
+            events.append(
+                {
+                    "t": max(0, row["rawTs"] - base_ts),
+                    "playerId": row["playerId"],
+                    "event": row["event"],
+                    "x": row["x"],
+                    "z": row["z"],
+                    "px": row["px"],
+                    "py": row["py"],
+                }
+            )
+
+        duration = max((event["t"] for event in events), default=0)
+        matches.append(
+            {
+                "id": match_id,
+                "date": f"Export {index + 1}",
+                "mapId": map_id,
+                "mapLabel": map_id.replace("Valley", " Valley").replace("Rift", " Rift"),
+                "durationMs": duration,
+                "bounds": MAP_CONFIGS[map_id],
+                "players": players,
+                "events": events,
+            }
+        )
+
+    return matches
+
+
+def build_player(player_id: str, offset: int) -> dict[str, str]:
+    is_bot = player_id.isdigit()
+    return {
+        "id": player_id,
+        "label": f"Bot {player_id}" if is_bot else player_id[:8],
+        "type": "bot" if is_bot else "human",
+        "color": EVENT_COLORS[offset % len(EVENT_COLORS)],
+    }
+
+
+if __name__ == "__main__":
+    main()

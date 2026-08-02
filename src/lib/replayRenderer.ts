@@ -1,0 +1,220 @@
+import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
+
+const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
+const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
+  Kill: '#dc2626',
+  Killed: '#7f1d1d',
+  BotKill: '#f59e0b',
+  BotKilled: '#b45309',
+  KilledByStorm: '#7c3aed',
+  Loot: '#0f766e',
+};
+
+export interface ReplayDrawOptions {
+  canvas: HTMLCanvasElement;
+  mapImage?: HTMLImageElement;
+  match: ReplayMatch;
+  currentTime: number;
+  selectedPlayerIds: Set<string>;
+  selectedEvents: Set<ReplayEventName>;
+  showEvents: boolean;
+  showTrails: boolean;
+}
+
+export function drawReplay(options: ReplayDrawOptions): void {
+  const canvas = options.canvas;
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(360, Math.floor(rect.width));
+  const height = Math.max(360, Math.floor(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+
+  if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return;
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const padding = 18;
+  const side = Math.max(280, Math.min(width, height) - padding * 2);
+  const left = (width - side) / 2;
+  const top = (height - side) / 2;
+  const stage = { left, top, side };
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, width, height);
+
+  drawMap(ctx, options.mapImage, stage);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, side, side);
+  ctx.clip();
+
+  if (options.showTrails) {
+    drawTrails(ctx, options, stage);
+  }
+
+  if (options.showEvents) {
+    drawEventMarkers(ctx, options, stage);
+  }
+
+  drawCurrentPlayers(ctx, options, stage);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left, top, side, side);
+}
+
+function drawMap(
+  ctx: CanvasRenderingContext2D,
+  mapImage: HTMLImageElement | undefined,
+  stage: { left: number; top: number; side: number },
+): void {
+  if (mapImage?.complete && mapImage.naturalWidth > 0) {
+    ctx.drawImage(mapImage, stage.left, stage.top, stage.side, stage.side);
+  } else {
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(stage.left, stage.top, stage.side, stage.side);
+  }
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+  ctx.fillRect(stage.left, stage.top, stage.side, stage.side);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i += 1) {
+    const p = stage.left + (stage.side / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(p, stage.top);
+    ctx.lineTo(p, stage.top + stage.side);
+    ctx.stroke();
+
+    const q = stage.top + (stage.side / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(stage.left, q);
+    ctx.lineTo(stage.left + stage.side, q);
+    ctx.stroke();
+  }
+}
+
+function drawTrails(
+  ctx: CanvasRenderingContext2D,
+  options: ReplayDrawOptions,
+  stage: { left: number; top: number; side: number },
+): void {
+  for (const player of options.match.players) {
+    if (!options.selectedPlayerIds.has(player.id)) {
+      continue;
+    }
+
+    const trail = getPlayerPositions(options.match.events, player.id, options.currentTime);
+    if (trail.length < 2) {
+      continue;
+    }
+
+    ctx.strokeStyle = player.color;
+    ctx.globalAlpha = 0.66;
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+
+    trail.forEach((event, index) => {
+      const point = toStagePoint(event, stage);
+      if (index === 0) {
+        ctx.moveTo(point.x, point.y);
+      } else {
+        ctx.lineTo(point.x, point.y);
+      }
+    });
+
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawEventMarkers(
+  ctx: CanvasRenderingContext2D,
+  options: ReplayDrawOptions,
+  stage: { left: number; top: number; side: number },
+): void {
+  const markers = options.match.events.filter(
+    (event) =>
+      !POSITION_EVENTS.has(event.event) &&
+      event.t <= options.currentTime &&
+      options.selectedPlayerIds.has(event.playerId) &&
+      options.selectedEvents.has(event.event),
+  );
+
+  for (const event of markers) {
+    const point = toStagePoint(event, stage);
+    const color = EVENT_COLORS[event.event] || '#f8fafc';
+
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(point.x - 6, point.y - 6, 12, 12);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function drawCurrentPlayers(
+  ctx: CanvasRenderingContext2D,
+  options: ReplayDrawOptions,
+  stage: { left: number; top: number; side: number },
+): void {
+  for (const player of options.match.players) {
+    if (!options.selectedPlayerIds.has(player.id)) {
+      continue;
+    }
+
+    const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
+    const current = positions[positions.length - 1];
+    if (!current) {
+      continue;
+    }
+
+    const point = toStagePoint(current, stage);
+    ctx.fillStyle = player.color;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, player.type === 'bot' ? 5 : 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '12px Inter, system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    const labelWidth = ctx.measureText(player.label).width + 12;
+    ctx.fillRect(point.x + 10, point.y - 10, labelWidth, 20);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(player.label, point.x + 16, point.y);
+  }
+}
+
+function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
+  return events
+    .filter((event) => event.playerId === playerId && POSITION_EVENTS.has(event.event) && event.t <= currentTime)
+    .sort((a, b) => a.t - b.t);
+}
+
+function toStagePoint(
+  event: ReplayEvent,
+  stage: { left: number; top: number; side: number },
+): { x: number; y: number } {
+  return {
+    x: stage.left + (event.px / 1024) * stage.side,
+    y: stage.top + (event.py / 1024) * stage.side,
+  };
+}
