@@ -124,6 +124,40 @@ body {
   white-space: nowrap;
 }
 
+.referenced-files {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.referenced-files span {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.referenced-files ul {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.referenced-files li {
+  padding: 8px 10px;
+  color: #172033;
+  background: #ffffff;
+  border: 1px solid #e3e7ee;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .match-workspace {
   display: grid;
   grid-template-columns: minmax(420px, 1fr) minmax(280px, 320px) minmax(300px, 340px);
@@ -153,20 +187,19 @@ body {
 
 .match-side-header {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 12px;
 }
 
 .match-side-header strong {
   display: block;
   min-width: 0;
-  overflow: hidden;
   color: #172033;
   font-size: 14px;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .control-block {

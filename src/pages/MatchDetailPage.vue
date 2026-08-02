@@ -55,7 +55,22 @@ const botCount = computed(
   () => currentMatch.value?.botCount ?? currentMatch.value?.players.filter((player) => player.type === 'bot').length ?? 0,
 );
 const fileCount = computed(() => currentMatch.value?.source?.fileCount ?? currentMatch.value?.players.length ?? 0);
-const folders = computed(() => currentMatch.value?.source?.folders.join(', ') || currentMatch.value?.date || '');
+const referencedFiles = computed(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return [];
+  }
+
+  if (match.source?.files?.length) {
+    return match.source.files;
+  }
+
+  if (match.source?.folders.length) {
+    return match.source.folders;
+  }
+
+  return match.date ? [match.date] : [];
+});
 const rawDurationMs = computed(() => currentMatch.value?.playback?.rawDurationMs ?? currentMatch.value?.durationMs ?? 0);
 const playbackModeLabel = computed(() =>
   currentMatch.value?.playback?.mode === 'normalized-sequence' ? 'Normalized' : 'Raw timestamp',
@@ -496,52 +511,6 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section class="control-block">
-          <label class="field-label">Match Info</label>
-          <div class="match-info-grid">
-            <div class="info-item">
-              <span>Area</span>
-              <strong>{{ currentMatch.area ?? currentMatch.mapLabel }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Players</span>
-              <strong>{{ playerCount }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Bots</span>
-              <strong>{{ botCount }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Files Referenced</span>
-              <strong>{{ fileCount }}</strong>
-            </div>
-            <div class="info-item wide">
-              <span>Folder Name</span>
-              <strong>{{ folders }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Events</span>
-              <strong>{{ currentMatch.events.length }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Playback</span>
-              <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Raw ts Span</span>
-              <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Timeline</span>
-              <strong>{{ playbackModeLabel }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Selected</span>
-              <strong>{{ activePlayers }}</strong>
-            </div>
-          </div>
-        </section>
-
         <section class="control-block compact-grid">
           <el-switch v-model="showHumans" active-text="Humans" />
           <el-switch v-model="showBots" active-text="Bots" />
@@ -572,6 +541,55 @@ onBeforeUnmount(() => {
               {{ eventName }}
             </el-checkbox>
           </el-checkbox-group>
+        </section>
+
+        <section class="control-block match-info-block">
+          <label class="field-label">Match Info</label>
+          <div class="match-info-grid">
+            <div class="info-item">
+              <span>Area</span>
+              <strong>{{ currentMatch.area ?? currentMatch.mapLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Players</span>
+              <strong>{{ playerCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Bots</span>
+              <strong>{{ botCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Files Referenced</span>
+              <strong>{{ fileCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Events</span>
+              <strong>{{ currentMatch.events.length }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Playback</span>
+              <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Raw ts Span</span>
+              <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Timeline</span>
+              <strong>{{ playbackModeLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Selected</span>
+              <strong>{{ activePlayers }}</strong>
+            </div>
+          </div>
+
+          <div class="referenced-files">
+            <span>Referenced Files</span>
+            <ul>
+              <li v-for="file in referencedFiles" :key="file">{{ file }}</li>
+            </ul>
+          </div>
         </section>
       </aside>
     </div>
