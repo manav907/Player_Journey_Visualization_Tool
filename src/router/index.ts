@@ -1,0 +1,27 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import MatchSelectionPage from '../pages/MatchSelectionPage.vue';
+import MatchDetailPage from '../pages/MatchDetailPage.vue';
+
+export const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    {
+      path: '/',
+      redirect: '/matches',
+    },
+    {
+      path: '/matches',
+      name: 'matches',
+      component: MatchSelectionPage,
+    },
+    {
+      path: '/matches/:matchId',
+      name: 'match-detail',
+      component: MatchDetailPage,
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/matches',
+    },
+  ],
+});
