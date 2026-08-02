@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
                 @click="togglePlayback"
               />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
-              <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4]" />
+              <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4, 8, 16]" />
             </div>
             <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
             <el-slider
