@@ -3,17 +3,76 @@ import { nextTick } from 'vue';
 const traceEnabled = import.meta.env.DEV || import.meta.env.MODE === 'test';
 
 export type TraceData = Record<string, unknown>;
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
+interface JsonObject {
+  [key: string]: JsonValue;
+}
+
+interface TraceEntry {
+  step: string;
+  data?: JsonObject;
+}
 
 function roundMs(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function normalizeData(data?: TraceData): TraceData | undefined {
+function normalizeData(data?: TraceData): JsonObject | undefined {
   if (!data || Object.keys(data).length === 0) {
     return undefined;
   }
 
-  return data;
+  return toJsonObject(data);
+}
+
+function toJsonValue(value: unknown): JsonValue | undefined {
+  if (value === undefined || typeof value === 'function' || typeof value === 'symbol') {
+    return undefined;
+  }
+
+  if (value === null) {
+    return null;
+  }
+
+  if (typeof value === 'string' || typeof value === 'boolean') {
+    return value;
+  }
+
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => toJsonValue(item) ?? null);
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (typeof value === 'object') {
+    return toJsonObject(value as Record<string, unknown>);
+  }
+
+  return String(value);
+}
+
+function toJsonObject(value: Record<string, unknown>): JsonObject {
+  const normalized: JsonObject = {};
+
+  for (const [key, entry] of Object.entries(value)) {
+    const jsonValue = toJsonValue(entry);
+    if (jsonValue !== undefined) {
+      normalized[key] = jsonValue;
+    }
+  }
+
+  return normalized;
 }
 
 function waitForAnimationFrame(): Promise<void> {
@@ -40,7 +99,7 @@ function describeEvent(event: MouseEvent | KeyboardEvent): TraceData {
 class DevUiTraceSession {
   private readonly start = performance.now();
   private lastMark = this.start;
-  private readonly entries: Array<{ label: string; data?: TraceData }> = [];
+  private readonly entries: TraceEntry[] = [];
   private flushed = false;
 
   constructor(
@@ -49,11 +108,11 @@ class DevUiTraceSession {
     data?: TraceData,
   ) {
     this.entries.push({
-      label: 'start',
+      step: 'start',
       data: {
-      totalMs: 0,
-      deltaMs: 0,
-      ...normalizeData(data),
+        totalMs: 0,
+        deltaMs: 0,
+        ...normalizeData(data),
       },
     });
   }
@@ -65,7 +124,7 @@ class DevUiTraceSession {
     this.lastMark = now;
 
     this.entries.push({
-      label,
+      step: label,
       data: {
         totalMs,
         deltaMs,
@@ -112,11 +171,18 @@ class DevUiTraceSession {
     }
 
     this.flushed = true;
-    console.groupCollapsed(`[ui-trace:${this.id}] ${this.name}`);
-    for (const entry of this.entries) {
-      console.log(entry.label, entry.data ?? {});
-    }
-    console.groupEnd();
+    const payload: JsonObject = {
+      type: 'ui-trace',
+      traceId: this.id,
+      traceName: this.name,
+      entryCount: this.entries.length,
+      flushedAt: new Date().toISOString(),
+      entries: this.entries.map((entry) => ({
+        step: entry.step,
+        ...(entry.data ? { data: entry.data } : {}),
+      })),
+    };
+    console.log(payload);
   }
 }
 
