@@ -11,6 +11,7 @@ import {
 } from '@tanstack/vue-table';
 import { ElButton, ElTag } from 'element-plus';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
+import { beginDevUiTrace, flushTraceToPaint, logDevClick, measureWithTrace } from '../lib/devUiTrace';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, PlayerType, ReplayEvent, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -248,8 +249,40 @@ function applyEventToStats(row: PlayerStatsRow, event: ReplayEvent): void {
   }
 }
 
-function openMatch(row: PlayerStatsRow): void {
-  router.push({ name: 'match-detail', params: { matchId: row.matchId } });
+async function finalizeStatsTrace(trace: ReturnType<typeof beginDevUiTrace>): Promise<void> {
+  const filteredCount = measureWithTrace(trace, 'evaluate filtered rows', () => filteredRows.value.length);
+  const summarySnapshot = measureWithTrace(trace, 'evaluate summary', () => ({
+    matches: summary.value.matches,
+    players: summary.value.players,
+    rows: summary.value.rows,
+  }));
+  const sortedCount = measureWithTrace(trace, 'evaluate sorted row model', () => table.getRowModel().rows.length);
+  await flushTraceToPaint(trace, {
+    filteredCount,
+    sortedCount,
+    summary: summarySnapshot,
+  });
+  trace?.end({
+    sorting: sorting.value,
+  });
+}
+
+async function openMatch(row: PlayerStatsRow): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.open-match', {
+    matchId: row.matchId,
+    playerId: row.playerId,
+  });
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'match-detail', params: { matchId: row.matchId } });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
 function formatTime(value: number): string {
@@ -397,7 +430,11 @@ const columns = [
           icon: View,
           onClick: (event: MouseEvent) => {
             event.stopPropagation();
-            openMatch(row.original);
+            logDevClick('player-stats.view-button', event, {
+              matchId: row.original.matchId,
+              playerId: row.original.playerId,
+            });
+            void openMatch(row.original);
           },
         },
         {
@@ -434,44 +471,157 @@ const table = useVueTable({
 });
 
 function handleMapChange(value: MapId | '' | undefined): void {
-  selectedMap.value = value ?? '';
+  void updateMap(value ?? '');
 }
 
 function handleMatchChange(value: string | undefined): void {
-  selectedMatchId.value = value ?? '';
+  void updateSelectedMatch(value ?? '');
 }
 
 function handlePlayerTypeChange(value: PlayerTypeFilter): void {
-  selectedPlayerType.value = value;
+  void updatePlayerType(value);
 }
 
-function applySearch(): void {
-  appliedSearchQuery.value = draftSearchQuery.value;
+async function updateMap(value: MapId | ''): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.filter.map', {
+    previousMap: selectedMap.value,
+    nextMap: value,
+  });
+
+  try {
+    selectedMap.value = value;
+    trace?.step('updated selected map');
+    await finalizeStatsTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
-function handleSearchClear(): void {
+async function updateSelectedMatch(value: string): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.filter.match', {
+    previousMatchId: selectedMatchId.value,
+    nextMatchId: value,
+  });
+
+  try {
+    selectedMatchId.value = value;
+    trace?.step('updated selected match');
+    await finalizeStatsTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.filter.player-type', {
+    previousType: selectedPlayerType.value,
+    nextType: value,
+  });
+
+  try {
+    selectedPlayerType.value = value;
+    trace?.step('updated selected player type');
+    await finalizeStatsTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function commitSearch(reason: 'enter' | 'clear'): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.search', {
+    reason,
+    draftQuery: draftSearchQuery.value,
+    previousQuery: appliedSearchQuery.value,
+  });
+
+  try {
+    appliedSearchQuery.value = draftSearchQuery.value;
+    trace?.step('applied search query', {
+      appliedQuery: appliedSearchQuery.value,
+    });
+    await finalizeStatsTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function navigateToMatches(event?: MouseEvent): Promise<void> {
+  if (event) {
+    logDevClick('player-stats.back-to-matches', event);
+  }
+
+  const trace = beginDevUiTrace('player-stats.back-to-matches');
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'matches' });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function applySearch(): Promise<void> {
+  await commitSearch('enter');
+}
+
+async function handleSearchClear(): Promise<void> {
   draftSearchQuery.value = '';
-  applySearch();
+  await commitSearch('clear');
 }
 
-function handleSort(columnId: string): void {
+async function handleSort(columnId: string): Promise<void> {
+  const trace = beginDevUiTrace('player-stats.sort', {
+    columnId,
+    beforeSorting: sorting.value,
+  });
+
   const column = table.getColumn(columnId);
   if (!column) {
+    trace?.end({
+      reason: 'column-missing',
+    });
     return;
   }
 
-  const direction = column.getIsSorted();
-  if (direction === 'asc') {
-    column.toggleSorting(true, false);
-    return;
-  }
+  try {
+    const direction = column.getIsSorted();
+    trace?.step('resolved current sort direction', {
+      direction,
+    });
 
-  if (direction === 'desc') {
-    column.toggleSorting(false, false);
-    return;
-  }
+    if (direction === 'asc') {
+      column.toggleSorting(true, false);
+      trace?.step('toggled to desc');
+      await finalizeStatsTrace(trace);
+      return;
+    }
 
-  column.toggleSorting(column.getFirstSortDir() === 'desc', false);
+    if (direction === 'desc') {
+      column.toggleSorting(false, false);
+      trace?.step('toggled to asc');
+      await finalizeStatsTrace(trace);
+      return;
+    }
+
+    const firstSortDesc = column.getFirstSortDir() === 'desc';
+    trace?.step('resolved first sort direction', {
+      firstSortDesc,
+    });
+    column.toggleSorting(firstSortDesc, false);
+    trace?.step('applied initial sort');
+    await finalizeStatsTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
 onMounted(() => {
@@ -488,7 +638,7 @@ onMounted(() => {
           <strong>{{ summary.rows }} player-match rows</strong>
         </div>
         <div class="match-browser-actions">
-          <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
+          <el-button :icon="ArrowLeft" @click="navigateToMatches($event)">Matches</el-button>
         </div>
       </div>
 

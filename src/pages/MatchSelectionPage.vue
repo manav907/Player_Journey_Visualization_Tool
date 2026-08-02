@@ -11,6 +11,7 @@ import {
 } from '@tanstack/vue-table';
 import { ElButton } from 'element-plus';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
+import { beginDevUiTrace, flushTraceToPaint, logDevClick, measureWithTrace } from '../lib/devUiTrace';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { ReplayMatch } from '../types/replay';
 
@@ -134,7 +135,10 @@ const columns = [
           icon: View,
           onClick: (event: MouseEvent) => {
             event.stopPropagation();
-            openMatch(row.original);
+            logDevClick('match-selection.view-button', event, {
+              matchId: row.original.id,
+            });
+            void openMatch(row.original);
           },
         },
         {
@@ -170,16 +174,72 @@ const table = useVueTable({
   getSortedRowModel: getSortedRowModel(),
 });
 
-function openMatch(row: MatchTableRow): void {
-  router.push({ name: 'match-detail', params: { matchId: row.id } });
+async function finalizeTableTrace(trace: ReturnType<typeof beginDevUiTrace>): Promise<void> {
+  const filteredCount = measureWithTrace(trace, 'evaluate filtered rows', () => filteredRows.value.length);
+  const sortedCount = measureWithTrace(trace, 'evaluate sorted row model', () => table.getRowModel().rows.length);
+  await flushTraceToPaint(trace, {
+    filteredCount,
+    sortedCount,
+    totalMatches: matchRows.value.length,
+  });
+  trace?.end({
+    sorting: sorting.value,
+  });
 }
 
-function openHeatmap(): void {
-  router.push({ name: 'event-heatmap' });
+async function openMatch(row: MatchTableRow): Promise<void> {
+  const trace = beginDevUiTrace('match-selection.open-match', {
+    matchId: row.id,
+  });
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'match-detail', params: { matchId: row.id } });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
-function openPlayerStats(): void {
-  router.push({ name: 'player-stats' });
+async function openHeatmap(event?: MouseEvent): Promise<void> {
+  if (event) {
+    logDevClick('match-selection.open-heatmap', event);
+  }
+
+  const trace = beginDevUiTrace('match-selection.open-heatmap');
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'event-heatmap' });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function openPlayerStats(event?: MouseEvent): Promise<void> {
+  if (event) {
+    logDevClick('match-selection.open-player-stats', event);
+  }
+
+  const trace = beginDevUiTrace('match-selection.open-player-stats');
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'player-stats' });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
 function getReferencedFiles(match: ReplayMatch): string[] {
@@ -194,33 +254,79 @@ function getReferencedFiles(match: ReplayMatch): string[] {
   return match.date ? [match.date] : [];
 }
 
-function applySearch(): void {
-  appliedSearchQuery.value = draftSearchQuery.value;
+async function commitSearch(reason: 'enter' | 'clear'): Promise<void> {
+  const trace = beginDevUiTrace('match-selection.search', {
+    reason,
+    draftQuery: draftSearchQuery.value,
+    previousQuery: appliedSearchQuery.value,
+  });
+
+  try {
+    appliedSearchQuery.value = draftSearchQuery.value;
+    trace?.step('applied search query', {
+      appliedQuery: appliedSearchQuery.value,
+    });
+    await finalizeTableTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
-function handleSearchClear(): void {
+async function applySearch(): Promise<void> {
+  await commitSearch('enter');
+}
+
+async function handleSearchClear(): Promise<void> {
   draftSearchQuery.value = '';
-  applySearch();
+  await commitSearch('clear');
 }
 
-function handleSort(columnId: string): void {
+async function handleSort(columnId: string): Promise<void> {
+  const trace = beginDevUiTrace('match-selection.sort', {
+    columnId,
+    beforeSorting: sorting.value,
+  });
+
   const column = table.getColumn(columnId);
   if (!column) {
+    trace?.end({
+      reason: 'column-missing',
+    });
     return;
   }
 
-  const direction = column.getIsSorted();
-  if (direction === 'asc') {
-    column.toggleSorting(true, false);
-    return;
-  }
+  try {
+    const direction = column.getIsSorted();
+    trace?.step('resolved current sort direction', {
+      direction,
+    });
 
-  if (direction === 'desc') {
-    column.toggleSorting(false, false);
-    return;
-  }
+    if (direction === 'asc') {
+      column.toggleSorting(true, false);
+      trace?.step('toggled to desc');
+      await finalizeTableTrace(trace);
+      return;
+    }
 
-  column.toggleSorting(column.getFirstSortDir() === 'desc', false);
+    if (direction === 'desc') {
+      column.toggleSorting(false, false);
+      trace?.step('toggled to asc');
+      await finalizeTableTrace(trace);
+      return;
+    }
+
+    const firstSortDesc = column.getFirstSortDir() === 'desc';
+    trace?.step('resolved first sort direction', {
+      firstSortDesc,
+    });
+    column.toggleSorting(firstSortDesc, false);
+    trace?.step('applied initial sort');
+    await finalizeTableTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
 }
 
 onMounted(() => {
@@ -246,8 +352,8 @@ onMounted(() => {
             @clear="handleSearchClear"
             @keyup.enter="applySearch"
           />
-          <el-button :icon="User" @click="openPlayerStats">Player Stats</el-button>
-          <el-button :icon="DataAnalysis" @click="openHeatmap">Heatmap</el-button>
+          <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
+          <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
         </div>
       </div>
 

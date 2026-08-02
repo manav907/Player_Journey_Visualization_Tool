@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { CaretBottom, CaretTop } from '@element-plus/icons-vue';
 import { FlexRender, type Table as TanStackTable } from '@tanstack/vue-table';
+import { logDevClick } from '../lib/devUiTrace';
 
 interface TableColumnMeta {
   align?: 'left' | 'center' | 'right';
@@ -82,15 +83,17 @@ function getSortState(column: { getIsSorted: () => false | 'asc' | 'desc' }): 'n
   return state === 'asc' || state === 'desc' ? state : 'none';
 }
 
-function requestSort(columnId: string): void {
+function requestSort(columnId: string, event: MouseEvent | KeyboardEvent): void {
+  logDevClick('table.sort-request', event, { columnId });
   emit('sort-request', columnId);
 }
 
-function handleRowClick(row: any): void {
+function handleRowClick(row: any, event: MouseEvent): void {
   if (!props.rowClickable) {
     return;
   }
 
+  logDevClick('table.row-click', event, { rowId: row.id });
   emit('row-click', row.original);
 }
 </script>
@@ -122,12 +125,12 @@ function handleRowClick(row: any): void {
                 v-if="!header.isPlaceholder && header.column.getCanSort()"
                 type="button"
                 class="tanstack-sort-button"
-                @click.prevent="requestSort(header.column.id)"
+                @click.prevent="requestSort(header.column.id, $event)"
                 @keydown.enter.prevent="
-                  requestSort(header.column.id);
+                  requestSort(header.column.id, $event);
                 "
                 @keydown.space.prevent="
-                  requestSort(header.column.id);
+                  requestSort(header.column.id, $event);
                 "
               >
                 <span class="tanstack-sort-label">
@@ -149,7 +152,7 @@ function handleRowClick(row: any): void {
             v-for="row in rows"
             :key="row.id"
             class="tanstack-row"
-            @click="handleRowClick(row)"
+            @click="handleRowClick(row, $event)"
           >
             <td
               v-for="cell in row.getVisibleCells()"
