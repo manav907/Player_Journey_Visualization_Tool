@@ -54,6 +54,8 @@ const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
 const selectedEvents = ref<HeatmapEventName[]>([...heatmapEvents]);
 const selectedDayRange = ref<[number, number]>([0, 0]);
+const heatmapSize = ref(35);
+const heatmapBrightness = ref(80);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -183,7 +185,7 @@ watch(selectedMap, (mapId) => {
   mapImage.value = image;
 });
 
-watch([heatmapPoints, selectedEvents], queueRender, { deep: true });
+watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness], queueRender, { deep: true });
 
 function queueRender(): void {
   cancelAnimationFrame(renderFrame);
@@ -248,15 +250,16 @@ function drawGrid(ctx: CanvasRenderingContext2D, width: number, height: number):
 }
 
 function drawHeatmap(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const radius = Math.max(18, Math.min(width, height) * 0.035);
+  const radius = Math.max(8, Math.min(width, height) * (heatmapSize.value / 1000));
+  const alpha = clamp(heatmapBrightness.value / 100, 0.1, 1.5);
   ctx.globalCompositeOperation = 'screen';
 
   for (const point of heatmapPoints.value) {
     const x = (point.px / 1024) * width;
     const y = (point.py / 1024) * height;
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, `${heatmapColors[point.event]}cc`);
-    gradient.addColorStop(0.45, `${heatmapColors[point.event]}55`);
+    gradient.addColorStop(0, withAlpha(heatmapColors[point.event], 0.8 * alpha));
+    gradient.addColorStop(0.45, withAlpha(heatmapColors[point.event], 0.34 * alpha));
     gradient.addColorStop(1, `${heatmapColors[point.event]}00`);
     ctx.fillStyle = gradient;
     ctx.beginPath();
@@ -265,6 +268,13 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, width: number, height: numbe
   }
 
   ctx.globalCompositeOperation = 'source-over';
+}
+
+function withAlpha(color: string, alpha: number): string {
+  const normalizedAlpha = Math.round(clamp(alpha, 0, 1) * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return `${color}${normalizedAlpha}`;
 }
 
 function normalizedDayRange(): [number, number] {
@@ -394,6 +404,22 @@ onBeforeUnmount(() => {
               </span>
             </el-checkbox>
           </el-checkbox-group>
+        </section>
+
+        <section class="control-block">
+          <div class="block-header">
+            <label class="field-label">Size</label>
+            <span class="selected-count">{{ heatmapSize }}</span>
+          </div>
+          <el-slider v-model="heatmapSize" :min="12" :max="90" :step="1" />
+        </section>
+
+        <section class="control-block">
+          <div class="block-header">
+            <label class="field-label">Brightness</label>
+            <span class="selected-count">{{ heatmapBrightness }}%</span>
+          </div>
+          <el-slider v-model="heatmapBrightness" :min="10" :max="150" :step="5" />
         </section>
 
         <section class="control-block match-info-block">
