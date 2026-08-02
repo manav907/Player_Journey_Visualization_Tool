@@ -340,7 +340,7 @@ onMounted(() => {
           v-loading="loading"
           :data="filteredRows"
           row-key="rowId"
-          height="calc(100vh - 244px)"
+          height="100%"
           size="small"
           stripe
           class="stats-table"

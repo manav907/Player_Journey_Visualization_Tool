@@ -111,7 +111,7 @@ onMounted(() => {
         v-loading="loading"
         :data="filteredRows"
         row-key="id"
-        height="calc(100vh - 116px)"
+        height="100%"
         size="small"
         stripe
         @row-click="openMatch"
