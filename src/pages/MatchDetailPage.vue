@@ -129,6 +129,10 @@ const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   >;
 
   for (const event of match.events) {
+    if (event.t > currentTime.value) {
+      continue;
+    }
+
     const item = stats[event.playerId];
     if (!item) {
       continue;
