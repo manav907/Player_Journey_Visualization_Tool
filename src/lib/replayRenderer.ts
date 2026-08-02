@@ -19,6 +19,13 @@ export interface ReplayDrawOptions {
   selectedEvents: Set<ReplayEventName>;
   showEvents: boolean;
   showTrails: boolean;
+  viewport?: ReplayViewport;
+}
+
+export interface ReplayViewport {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
 }
 
 export function drawReplay(options: ReplayDrawOptions): void {
@@ -50,22 +57,25 @@ export function drawReplay(options: ReplayDrawOptions): void {
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, width, height);
 
-  drawMap(ctx, options.mapImage, stage);
-
   ctx.save();
   ctx.beginPath();
   ctx.rect(left, top, side, side);
   ctx.clip();
 
+  const viewport = normalizeViewport(options.viewport);
+  const mapArea = getMapArea(stage, viewport);
+
+  drawMap(ctx, options.mapImage, mapArea);
+
   if (options.showTrails) {
-    drawTrails(ctx, options, stage);
+    drawTrails(ctx, options, stage, viewport);
   }
 
   if (options.showEvents) {
-    drawEventMarkers(ctx, options, stage);
+    drawEventMarkers(ctx, options, stage, viewport);
   }
 
-  drawCurrentPlayers(ctx, options, stage);
+  drawCurrentPlayers(ctx, options, stage, viewport);
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
@@ -109,6 +119,7 @@ function drawTrails(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
   stage: { left: number; top: number; side: number },
+  viewport: ReplayViewport,
 ): void {
   for (const player of options.match.players) {
     if (!options.selectedPlayerIds.has(player.id)) {
@@ -128,7 +139,7 @@ function drawTrails(
     ctx.beginPath();
 
     trail.forEach((event, index) => {
-      const point = toStagePoint(event, stage);
+      const point = toStagePoint(event, stage, viewport);
       if (index === 0) {
         ctx.moveTo(point.x, point.y);
       } else {
@@ -145,6 +156,7 @@ function drawEventMarkers(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
   stage: { left: number; top: number; side: number },
+  viewport: ReplayViewport,
 ): void {
   const markers = options.match.events.filter(
     (event) =>
@@ -155,7 +167,7 @@ function drawEventMarkers(
   );
 
   for (const event of markers) {
-    const point = toStagePoint(event, stage);
+    const point = toStagePoint(event, stage, viewport);
     const color = EVENT_COLORS[event.event] || '#f8fafc';
 
     ctx.fillStyle = color;
@@ -172,6 +184,7 @@ function drawCurrentPlayers(
   ctx: CanvasRenderingContext2D,
   options: ReplayDrawOptions,
   stage: { left: number; top: number; side: number },
+  viewport: ReplayViewport,
 ): void {
   for (const player of options.match.players) {
     if (!options.selectedPlayerIds.has(player.id)) {
@@ -184,7 +197,7 @@ function drawCurrentPlayers(
       continue;
     }
 
-    const point = toStagePoint(current, stage);
+    const point = toStagePoint(current, stage, viewport);
     ctx.fillStyle = player.color;
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 2;
@@ -212,9 +225,29 @@ function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime
 function toStagePoint(
   event: ReplayEvent,
   stage: { left: number; top: number; side: number },
+  viewport: ReplayViewport,
 ): { x: number; y: number } {
   return {
-    x: stage.left + (event.px / 1024) * stage.side,
-    y: stage.top + (event.py / 1024) * stage.side,
+    x: stage.left + viewport.offsetX + (event.px / 1024) * stage.side * viewport.scale,
+    y: stage.top + viewport.offsetY + (event.py / 1024) * stage.side * viewport.scale,
+  };
+}
+
+function normalizeViewport(viewport: ReplayViewport | undefined): ReplayViewport {
+  return {
+    scale: viewport?.scale ?? 1,
+    offsetX: viewport?.offsetX ?? 0,
+    offsetY: viewport?.offsetY ?? 0,
+  };
+}
+
+function getMapArea(
+  stage: { left: number; top: number; side: number },
+  viewport: ReplayViewport,
+): { left: number; top: number; side: number } {
+  return {
+    left: stage.left + viewport.offsetX,
+    top: stage.top + viewport.offsetY,
+    side: stage.side * viewport.scale,
   };
 }

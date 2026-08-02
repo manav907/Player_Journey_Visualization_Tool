@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
-import { drawReplay } from '../lib/replayRenderer';
+import { drawReplay, type ReplayViewport } from '../lib/replayRenderer';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEventName, ReplayMatch } from '../types/replay';
 
@@ -29,11 +29,22 @@ const showEvents = ref(true);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
+const mapViewport = ref<ReplayViewport>({ scale: 1, offsetX: 0, offsetY: 0 });
+const isPanning = ref(false);
 
 let animationFrame = 0;
 let renderFrame = 0;
 let lastTick = 0;
 let resizeObserver: ResizeObserver | undefined;
+let panStart:
+  | {
+      pointerId: number;
+      x: number;
+      y: number;
+      offsetX: number;
+      offsetY: number;
+    }
+  | undefined;
 
 const matchId = computed(() => String(route.params.matchId ?? ''));
 const currentMatch = computed(() => matches.value.find((match) => match.id === matchId.value));
@@ -114,7 +125,156 @@ function renderCanvas(): void {
     selectedEvents: selectedEventSet.value,
     showEvents: showEvents.value,
     showTrails: showTrails.value,
+    viewport: mapViewport.value,
   });
+}
+
+function resetMapViewport(): void {
+  mapViewport.value = { scale: 1, offsetX: 0, offsetY: 0 };
+}
+
+function handleStageResize(): void {
+  mapViewport.value = clampViewport(mapViewport.value);
+  queueRender();
+}
+
+function handleCanvasWheel(event: WheelEvent): void {
+  const canvas = canvasRef.value;
+  if (!canvas) {
+    return;
+  }
+
+  event.preventDefault();
+  const stage = getCanvasStage();
+  const pointer = getCanvasPoint(event);
+  if (!stage || !pointer) {
+    return;
+  }
+
+  const oldView = mapViewport.value;
+  const nextScale = clamp(oldView.scale * Math.exp(-event.deltaY * 0.0012), 1, 8);
+  if (nextScale === oldView.scale) {
+    return;
+  }
+
+  const focusX = clamp(pointer.x, stage.left, stage.left + stage.side);
+  const focusY = clamp(pointer.y, stage.top, stage.top + stage.side);
+  const mapX = (focusX - stage.left - oldView.offsetX) / oldView.scale;
+  const mapY = (focusY - stage.top - oldView.offsetY) / oldView.scale;
+
+  mapViewport.value = clampViewport({
+    scale: nextScale,
+    offsetX: focusX - stage.left - mapX * nextScale,
+    offsetY: focusY - stage.top - mapY * nextScale,
+  });
+  renderCanvas();
+}
+
+function handleCanvasPointerDown(event: PointerEvent): void {
+  if (event.button !== 0) {
+    return;
+  }
+
+  const pointer = getCanvasPoint(event);
+  if (!pointer) {
+    return;
+  }
+
+  event.preventDefault();
+  canvasRef.value?.setPointerCapture(event.pointerId);
+  isPanning.value = true;
+  panStart = {
+    pointerId: event.pointerId,
+    x: pointer.x,
+    y: pointer.y,
+    offsetX: mapViewport.value.offsetX,
+    offsetY: mapViewport.value.offsetY,
+  };
+}
+
+function handleCanvasPointerMove(event: PointerEvent): void {
+  if (!panStart || event.pointerId !== panStart.pointerId) {
+    return;
+  }
+
+  const pointer = getCanvasPoint(event);
+  if (!pointer) {
+    return;
+  }
+
+  event.preventDefault();
+  mapViewport.value = clampViewport({
+    scale: mapViewport.value.scale,
+    offsetX: panStart.offsetX + pointer.x - panStart.x,
+    offsetY: panStart.offsetY + pointer.y - panStart.y,
+  });
+  renderCanvas();
+}
+
+function handleCanvasPointerEnd(event: PointerEvent): void {
+  if (!panStart || event.pointerId !== panStart.pointerId) {
+    return;
+  }
+
+  if (canvasRef.value?.hasPointerCapture(event.pointerId)) {
+    canvasRef.value.releasePointerCapture(event.pointerId);
+  }
+
+  isPanning.value = false;
+  panStart = undefined;
+}
+
+function getCanvasPoint(event: MouseEvent | PointerEvent | WheelEvent): { x: number; y: number } | undefined {
+  const canvas = canvasRef.value;
+  if (!canvas) {
+    return undefined;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
+}
+
+function getCanvasStage(): { left: number; top: number; side: number } | undefined {
+  const canvas = canvasRef.value;
+  if (!canvas) {
+    return undefined;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(360, Math.floor(rect.width));
+  const height = Math.max(360, Math.floor(rect.height));
+  const padding = 18;
+  const side = Math.max(280, Math.min(width, height) - padding * 2);
+
+  return {
+    left: (width - side) / 2,
+    top: (height - side) / 2,
+    side,
+  };
+}
+
+function clampViewport(viewport: ReplayViewport): ReplayViewport {
+  const stage = getCanvasStage();
+  const scale = clamp(viewport.scale, 1, 8);
+  if (!stage) {
+    return { scale, offsetX: 0, offsetY: 0 };
+  }
+
+  const scaledSide = stage.side * scale;
+  const minOffset = stage.side - scaledSide;
+
+  return {
+    scale,
+    offsetX: scaledSide <= stage.side ? 0 : clamp(viewport.offsetX, minOffset, 0),
+    offsetY: scaledSide <= stage.side ? 0 : clamp(viewport.offsetY, minOffset, 0),
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function togglePlayback(): void {
@@ -178,6 +338,7 @@ watch(
 
     currentTime.value = 0;
     stopPlayback();
+    resetMapViewport();
     selectedPlayers.value = match.players.map((player) => player.id);
     loadMapImage(match);
     queueRender();
@@ -244,7 +405,7 @@ onMounted(async () => {
   await nextTick();
 
   if (stageRef.value) {
-    resizeObserver = new ResizeObserver(queueRender);
+    resizeObserver = new ResizeObserver(handleStageResize);
     resizeObserver.observe(stageRef.value);
   }
 
@@ -253,6 +414,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   stopPlayback();
+  panStart = undefined;
   cancelAnimationFrame(renderFrame);
   resizeObserver?.disconnect();
 });
@@ -352,7 +514,17 @@ onBeforeUnmount(() => {
 
         <el-main class="stage-column">
           <div ref="stageRef" class="stage-frame">
-            <canvas ref="canvasRef" class="replay-canvas" />
+            <canvas
+              ref="canvasRef"
+              class="replay-canvas"
+              :class="{ 'is-panning': isPanning }"
+              @wheel.prevent="handleCanvasWheel"
+              @pointerdown="handleCanvasPointerDown"
+              @pointermove="handleCanvasPointerMove"
+              @pointerup="handleCanvasPointerEnd"
+              @pointercancel="handleCanvasPointerEnd"
+              @lostpointercapture="handleCanvasPointerEnd"
+            />
           </div>
 
           <section class="timeline">
