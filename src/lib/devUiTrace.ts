@@ -2,7 +2,7 @@ import { nextTick } from 'vue';
 
 const traceEnabled = import.meta.env.DEV || import.meta.env.MODE === 'test';
 
-type TraceData = Record<string, unknown>;
+export type TraceData = Record<string, unknown>;
 
 function roundMs(value: number): number {
   return Math.round(value * 100) / 100;
@@ -40,17 +40,21 @@ function describeEvent(event: MouseEvent | KeyboardEvent): TraceData {
 class DevUiTraceSession {
   private readonly start = performance.now();
   private lastMark = this.start;
+  private readonly entries: Array<{ label: string; data?: TraceData }> = [];
+  private flushed = false;
 
   constructor(
     private readonly name: string,
     private readonly id: number,
     data?: TraceData,
   ) {
-    console.groupCollapsed(`[ui-trace:${this.id}] ${this.name}`);
-    console.log('start', {
+    this.entries.push({
+      label: 'start',
+      data: {
       totalMs: 0,
       deltaMs: 0,
       ...normalizeData(data),
+      },
     });
   }
 
@@ -60,10 +64,13 @@ class DevUiTraceSession {
     const deltaMs = roundMs(now - this.lastMark);
     this.lastMark = now;
 
-    console.log(label, {
-      totalMs,
-      deltaMs,
-      ...normalizeData(data),
+    this.entries.push({
+      label,
+      data: {
+        totalMs,
+        deltaMs,
+        ...normalizeData(data),
+      },
     });
   }
 
@@ -82,18 +89,33 @@ class DevUiTraceSession {
     await nextTick();
     this.step('after nextTick', data);
     await waitForAnimationFrame();
-    this.step('after animation frame');
+    this.step('before paint frame');
+    await waitForAnimationFrame();
+    this.step('after painted frame');
   }
 
   end(data?: TraceData): void {
     this.step('end', data);
-    console.groupEnd();
+    this.flush();
   }
 
   fail(error: unknown): void {
     this.step('error', {
       error: error instanceof Error ? error.message : String(error),
     });
+    this.flush();
+  }
+
+  private flush(): void {
+    if (this.flushed) {
+      return;
+    }
+
+    this.flushed = true;
+    console.groupCollapsed(`[ui-trace:${this.id}] ${this.name}`);
+    for (const entry of this.entries) {
+      console.log(entry.label, entry.data ?? {});
+    }
     console.groupEnd();
   }
 }
@@ -121,6 +143,14 @@ export function logDevClick(name: string, event: MouseEvent | KeyboardEvent, dat
     ...normalizeData(data),
   });
   trace?.end();
+}
+
+export function getDevEventData(event: MouseEvent | KeyboardEvent): TraceData | undefined {
+  if (!traceEnabled) {
+    return undefined;
+  }
+
+  return describeEvent(event);
 }
 
 export function measureWithTrace<T>(trace: DevUiTrace, label: string, action: () => T, data?: TraceData): T {

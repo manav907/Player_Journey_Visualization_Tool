@@ -11,7 +11,14 @@ import {
 } from '@tanstack/vue-table';
 import { ElButton, ElTag } from 'element-plus';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
-import { beginDevUiTrace, flushTraceToPaint, logDevClick, measureWithTrace } from '../lib/devUiTrace';
+import {
+  beginDevUiTrace,
+  flushTraceToPaint,
+  getDevEventData,
+  logDevClick,
+  measureWithTrace,
+  type TraceData,
+} from '../lib/devUiTrace';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, PlayerType, ReplayEvent, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -54,6 +61,7 @@ const selectedPlayerType = ref<PlayerTypeFilter>('human');
 const draftSearchQuery = ref('');
 const appliedSearchQuery = ref('');
 const sorting = ref<SortingState>([]);
+const pendingPlayerTypeEventData = ref<TraceData | undefined>(undefined);
 
 const mapOptions = computed(() => {
   const options = new Map<MapId, string>();
@@ -482,6 +490,10 @@ function handlePlayerTypeChange(value: PlayerTypeFilter): void {
   void updatePlayerType(value);
 }
 
+function handlePlayerTypeClick(event: MouseEvent): void {
+  pendingPlayerTypeEventData.value = getDevEventData(event);
+}
+
 async function updateMap(value: MapId | ''): Promise<void> {
   const trace = beginDevUiTrace('player-stats.filter.map', {
     previousMap: selectedMap.value,
@@ -515,9 +527,13 @@ async function updateSelectedMatch(value: string): Promise<void> {
 }
 
 async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
+  const eventData = pendingPlayerTypeEventData.value;
+  pendingPlayerTypeEventData.value = undefined;
+
   const trace = beginDevUiTrace('player-stats.filter.player-type', {
     previousType: selectedPlayerType.value,
     nextType: value,
+    ...eventData,
   });
 
   try {
@@ -674,7 +690,11 @@ onMounted(() => {
             />
           </el-select>
 
-          <el-radio-group :model-value="selectedPlayerType" @update:model-value="handlePlayerTypeChange">
+          <el-radio-group
+            :model-value="selectedPlayerType"
+            @click.capture="handlePlayerTypeClick"
+            @update:model-value="handlePlayerTypeChange"
+          >
             <el-radio-button value="human">Humans</el-radio-button>
             <el-radio-button value="bot">Bots</el-radio-button>
             <el-radio-button value="all">All</el-radio-button>
