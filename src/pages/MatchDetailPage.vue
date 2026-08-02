@@ -14,6 +14,8 @@ const mapSources: Record<MapId, string> = {
 };
 
 const eventFilters: ReplayEventName[] = ['Kill', 'Killed', 'BotKill', 'BotKilled', 'KilledByStorm', 'Loot'];
+const defaultReplayPointLimit = 5;
+const maxReplayPointLimit = 125;
 
 const route = useRoute();
 const router = useRouter();
@@ -28,7 +30,7 @@ const showHumans = ref(true);
 const showBots = ref(true);
 const showTrails = ref(true);
 const showEvents = ref(true);
-const replayPointLimit = ref(80);
+const replayPointLimit = ref(defaultReplayPointLimit);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -406,7 +408,7 @@ onBeforeUnmount(() => {
                 <span>Trails and Events</span>
                 <span class="selected-count">{{ replayPointLimit }}</span>
               </div>
-              <el-slider v-model="replayPointLimit" :min="0" :max="250" :step="1" />
+              <el-slider v-model="replayPointLimit" :min="0" :max="maxReplayPointLimit" :step="1" />
             </div>
           </div>
         </section>
