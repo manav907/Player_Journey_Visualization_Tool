@@ -13,6 +13,7 @@ const EVENT_COLORS: Partial<Record<ReplayEventName, string>> = {
 };
 const HUMAN_MARKER_RADIUS = 7;
 const BOT_MARKER_SIZE = 8;
+const EVENT_MARKER_SIZE = 12;
 
 export interface ReplayDrawOptions {
   canvas: HTMLCanvasElement;
@@ -188,13 +189,7 @@ function drawEventMarkers(
     const point = toStagePoint(event, stage, viewport);
     const color = EVENT_COLORS[event.event] || '#f8fafc';
 
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.rect(point.x - 6, point.y - 6, 12, 12);
-    ctx.fill();
-    ctx.stroke();
+    drawEventMarker(ctx, event.event, point.x, point.y, color);
   }
 }
 
@@ -267,6 +262,64 @@ function drawBotMarker(ctx: CanvasRenderingContext2D, x: number, y: number, colo
   ctx.moveTo(x - 3, y + 2);
   ctx.lineTo(x + 3, y + 2);
   ctx.stroke();
+}
+
+function drawEventMarker(ctx: CanvasRenderingContext2D, eventName: ReplayEventName, x: number, y: number, color: string): void {
+  if (eventName === 'Killed') {
+    drawKilledMarker(ctx, x, y, color);
+    return;
+  }
+
+  if (eventName === 'BotKilled') {
+    drawBotKilledMarker(ctx, x, y, color);
+    return;
+  }
+
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.rect(x - EVENT_MARKER_SIZE / 2, y - EVENT_MARKER_SIZE / 2, EVENT_MARKER_SIZE, EVENT_MARKER_SIZE);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, HUMAN_MARKER_RADIUS, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawMarkerX(ctx, x, y, 4.5);
+}
+
+function drawBotKilledMarker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - BOT_MARKER_SIZE);
+  ctx.lineTo(x + BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.lineTo(x - BOT_MARKER_SIZE, y + BOT_MARKER_SIZE);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  drawMarkerX(ctx, x, y + 2, 4);
+}
+
+function drawMarkerX(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - size, y - size);
+  ctx.lineTo(x + size, y + size);
+  ctx.moveTo(x + size, y - size);
+  ctx.lineTo(x - size, y + size);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
 }
 
 function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
