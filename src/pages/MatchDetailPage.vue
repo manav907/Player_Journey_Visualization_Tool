@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import { drawReplay, type ReplayViewport } from '../lib/replayRenderer';
@@ -112,6 +112,15 @@ const eventFeed = computed(() => {
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
+
+watchEffect(() => {
+  if (loading.value) {
+    document.title = `Loading ${matchId.value} | Player Journey Replay`;
+    return;
+  }
+
+  document.title = currentMatch.value ? `${matchId.value} | Player Journey Replay` : 'Match Not Found | Player Journey Replay';
+});
 
 function loadMapImage(match: ReplayMatch): void {
   const image = new Image();

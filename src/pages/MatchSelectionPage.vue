@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { Search, View } from '@element-plus/icons-vue';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -48,6 +48,10 @@ const filteredRows = computed(() => {
       row.area.toLowerCase().includes(query) ||
       row.referencedFiles.toLowerCase().includes(query),
   );
+});
+
+watchEffect(() => {
+  document.title = loading.value ? 'Loading Matches | Player Journey Replay' : `${matchRows.value.length} Matches | Player Journey Replay`;
 });
 
 function openMatch(row: MatchTableRow): void {
