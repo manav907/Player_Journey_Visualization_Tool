@@ -22,7 +22,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input", default="data/telemetry", help="Player data folder.")
     parser.add_argument("--output", default="public/data/matches.json", help="Output JSON path.")
     parser.add_argument("--limit-files", type=int, default=0, help="Optional file limit for quick local runs.")
-    parser.add_argument("--limit-matches", type=int, default=10, help="Optional match limit for the exported JSON.")
+    parser.add_argument(
+        "--limit-matches",
+        type=int,
+        default=0,
+        help="Optional match limit for quick local exports. Defaults to all matches.",
+    )
     return parser.parse_args()
 
 
@@ -49,7 +54,7 @@ def main() -> None:
             continue
 
         for row in table.to_pylist():
-            match_id = str(row.get("match_id", "")).replace(".nakama-0", "")
+            match_id = str(row.get("match_id", ""))
             map_id = str(row.get("map_id", ""))
             user_id = str(row.get("user_id", ""))
 

@@ -11,6 +11,7 @@ const mapSources: Record<MapId, string> = {
   Lockdown: new URL('assets/minimaps/Lockdown_Minimap.jpg', import.meta.url).href,
 };
 
+const dataSources = ['/data/matches.json', '/data/sample-match.json'];
 const eventFilters: ReplayEventName[] = ['Kill', 'Killed', 'BotKill', 'BotKilled', 'KilledByStorm', 'Loot'];
 
 const dataset = ref<ReplayDataset | null>(null);
@@ -79,17 +80,31 @@ const eventFeed = computed(() => {
 const activePlayers = computed(() => selectedPlayerSet.value.size);
 
 async function loadDataset(): Promise<void> {
-  try {
-    const response = await fetch('/data/sample-match.json');
-    if (!response.ok) {
-      throw new Error(`Failed to load replay data: ${response.status}`);
-    }
+  let lastError = 'No replay data found.';
 
-    dataset.value = (await response.json()) as ReplayDataset;
-    selectedMatchId.value = dataset.value.matches[0]?.id ?? '';
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : 'Failed to load replay data.');
+  for (const source of dataSources) {
+    try {
+      const response = await fetch(source, { cache: 'no-store' });
+      if (!response.ok) {
+        lastError = `Failed to load ${source}: ${response.status}`;
+        continue;
+      }
+
+      const loadedDataset = (await response.json()) as ReplayDataset;
+      if (!loadedDataset.matches.length) {
+        lastError = `${source} did not include any matches.`;
+        continue;
+      }
+
+      dataset.value = loadedDataset;
+      selectedMatchId.value = loadedDataset.matches[0]?.id ?? '';
+      return;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : `Failed to load ${source}.`;
+    }
   }
+
+  ElMessage.error(lastError);
 }
 
 function loadMapImage(match: ReplayMatch): void {
@@ -230,7 +245,7 @@ onBeforeUnmount(() => {
     <el-header class="topbar">
       <div class="brand">
         <h1>Player Journey Replay</h1>
-        <span v-if="currentMatch">{{ currentMatch.date }} / {{ currentMatch.mapLabel }}</span>
+        <span v-if="currentMatch">{{ currentMatch.id }}</span>
       </div>
       <div v-if="currentMatch" class="top-metrics">
         <span>{{ activePlayers }} selected</span>
@@ -242,12 +257,18 @@ onBeforeUnmount(() => {
     <el-container class="workspace">
       <el-aside width="320px" class="side-panel">
         <section class="control-block">
-          <label class="field-label">Match</label>
-          <el-select v-model="selectedMatchId" size="large" class="full-width">
+          <label class="field-label">Match ID</label>
+          <el-select
+            v-model="selectedMatchId"
+            size="large"
+            filterable
+            placeholder="Select match ID"
+            class="full-width"
+          >
             <el-option
               v-for="match in matches"
               :key="match.id"
-              :label="`${match.date} / ${match.mapLabel}`"
+              :label="match.id"
               :value="match.id"
             />
           </el-select>

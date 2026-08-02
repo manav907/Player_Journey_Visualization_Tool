@@ -62,6 +62,13 @@ body {
   line-height: 1.4;
 }
 
+.brand span {
+  max-width: min(52vw, 720px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .top-metrics {
   display: flex;
   align-items: center;
