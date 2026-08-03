@@ -128,7 +128,7 @@ const playerStatsRows = computed<PlayerStatsRow[]>(() => {
 });
 
 const filteredRows = computed(() => {
-  const query = statsTableController.appliedSearchQuery.value.trim().toLowerCase();
+  const query = appliedSearchQuery.value.trim().toLowerCase();
 
   return playerStatsRows.value.filter((row) => {
     if (selectedMap.value && row.mapId !== selectedMap.value) {
@@ -175,7 +175,17 @@ const summary = computed(() => {
   };
 });
 
-const statsTableController = useBrowserTableController({
+const {
+  draftSearchQuery,
+  appliedSearchQuery,
+  sorting,
+  beginTrace,
+  onSortingChange,
+  finalizeTrace,
+  applySearch,
+  handleSearchClear,
+  handleSort,
+} = useBrowserTableController({
   tracePrefix: 'player-stats',
   getTable: () => table,
   getFilteredCount: () => filteredRows.value.length,
@@ -433,12 +443,12 @@ const table = useVueTable({
   getRowId: (row) => row.rowId,
   state: {
     get sorting() {
-      return statsTableController.sorting.value;
+      return sorting.value;
     },
   },
   enableMultiSort: false,
   enableSortingRemoval: false,
-  onSortingChange: statsTableController.onSortingChange,
+  onSortingChange,
   getCoreRowModel: getCoreRowModel(),
   getSortedRowModel: getSortedRowModel(),
 });
@@ -460,7 +470,7 @@ function handlePlayerTypeClick(event: MouseEvent): void {
 }
 
 async function updateMap(value: MapId | ''): Promise<void> {
-  const trace = statsTableController.beginTrace('filter.map', {
+  const trace = beginTrace('filter.map', {
     previousMap: selectedMap.value,
     nextMap: value,
   });
@@ -468,7 +478,7 @@ async function updateMap(value: MapId | ''): Promise<void> {
   try {
     selectedMap.value = value;
     trace?.step('updated selected map');
-    await statsTableController.finalizeTrace(trace);
+    await finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -476,7 +486,7 @@ async function updateMap(value: MapId | ''): Promise<void> {
 }
 
 async function updateSelectedMatch(value: string): Promise<void> {
-  const trace = statsTableController.beginTrace('filter.match', {
+  const trace = beginTrace('filter.match', {
     previousMatchId: selectedMatchId.value,
     nextMatchId: value,
   });
@@ -484,7 +494,7 @@ async function updateSelectedMatch(value: string): Promise<void> {
   try {
     selectedMatchId.value = value;
     trace?.step('updated selected match');
-    await statsTableController.finalizeTrace(trace);
+    await finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -495,7 +505,7 @@ async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
   const eventData = pendingPlayerTypeEventData.value;
   pendingPlayerTypeEventData.value = undefined;
 
-  const trace = statsTableController.beginTrace('filter.player-type', {
+  const trace = beginTrace('filter.player-type', {
     previousType: selectedPlayerType.value,
     nextType: value,
     ...eventData,
@@ -504,7 +514,7 @@ async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
   try {
     selectedPlayerType.value = value;
     trace?.step('updated selected player type');
-    await statsTableController.finalizeTrace(trace);
+    await finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -583,13 +593,13 @@ onMounted(() => {
         </el-radio-group>
 
         <el-input
-          v-model="statsTableController.draftSearchQuery"
+          v-model="draftSearchQuery"
           :prefix-icon="Search"
           clearable
           placeholder="Search player, match, or map"
           class="stats-search"
-          @clear="statsTableController.handleSearchClear"
-          @keyup.enter="statsTableController.applySearch"
+          @clear="handleSearchClear"
+          @keyup.enter="applySearch"
         />
       </section>
     </template>
@@ -628,7 +638,7 @@ onMounted(() => {
       empty-label="No player rows found."
       row-clickable
       @row-click="openMatch"
-      @sort-request="statsTableController.handleSort"
+      @sort-request="handleSort"
     />
   </DatasetBrowserShell>
 </template>

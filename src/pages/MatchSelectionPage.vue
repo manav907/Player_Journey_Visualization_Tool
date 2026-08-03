@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { DataAnalysis, Search, User } from '@element-plus/icons-vue';
 import {
@@ -10,14 +10,18 @@ import {
 } from '@tanstack/vue-table';
 import DatasetBrowserShell from '../components/DatasetBrowserShell.vue';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
-import { beginDevUiTrace, flushTraceToPaint, logDevClick } from '../lib/devUiTrace';
+import { beginDevUiTrace, flushTraceToPaint, getDevEventData, logDevClick, type TraceData } from '../lib/devUiTrace';
 import { createReferencedFilesColumn, createViewActionColumn } from '../lib/browserTableColumns';
 import { getReferencedFilesInfo } from '../lib/referencedFiles';
 import { useBrowserTableController } from '../lib/useBrowserTableController';
 import { useReplayDataset } from '../lib/useReplayDataset';
+import type { MapId, PlayerType } from '../types/replay';
+
+type MatchPlayerTypeFilter = PlayerType | 'all';
 
 interface MatchTableRow {
   id: string;
+  mapId: MapId;
   entityCount: number;
   playerCount: number;
   botCount: number;
@@ -30,6 +34,21 @@ interface MatchTableRow {
 
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
+const selectedMap = ref<MapId | ''>('');
+const selectedPlayerType = ref<MatchPlayerTypeFilter>('all');
+const pendingPlayerTypeEventData = ref<TraceData | undefined>(undefined);
+
+const mapOptions = computed(() => {
+  const options = new Map<MapId, string>();
+
+  for (const match of matches.value) {
+    options.set(match.mapId, match.area ?? match.mapLabel);
+  }
+
+  return [...options.entries()]
+    .map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+});
 
 const matchRows = computed<MatchTableRow[]>(() =>
   matches.value.map((match) => {
@@ -40,6 +59,7 @@ const matchRows = computed<MatchTableRow[]>(() =>
 
     return {
       id: match.id,
+      mapId: match.mapId,
       entityCount: playerCount + botCount,
       playerCount,
       botCount,
@@ -53,17 +73,23 @@ const matchRows = computed<MatchTableRow[]>(() =>
 );
 
 const filteredRows = computed(() => {
-  const query = tableController.appliedSearchQuery.value.trim().toLowerCase();
+  const query = appliedSearchQuery.value.trim().toLowerCase();
 
-  if (!query) {
-    return matchRows.value;
-  }
+  return matchRows.value.filter((row) => {
+    if (selectedMap.value && row.mapId !== selectedMap.value) {
+      return false;
+    }
 
-  return matchRows.value.filter((row) => row.searchText.includes(query));
-});
+    if (selectedPlayerType.value === 'human' && row.playerCount === 0) {
+      return false;
+    }
 
-watchEffect(() => {
-  document.title = loading.value ? 'Loading Matches | Player Journey Replay' : `${matchRows.value.length} Matches | Player Journey Replay`;
+    if (selectedPlayerType.value === 'bot' && row.botCount === 0) {
+      return false;
+    }
+
+    return !query || row.searchText.includes(query);
+  });
 });
 
 const columnHelper = createColumnHelper<MatchTableRow>();
@@ -122,13 +148,27 @@ const columns = [
   }),
 ];
 
-const tableController = useBrowserTableController({
+const {
+  draftSearchQuery,
+  appliedSearchQuery,
+  sorting,
+  beginTrace,
+  finalizeTrace,
+  onSortingChange,
+  applySearch,
+  handleSearchClear,
+  handleSort,
+} = useBrowserTableController({
   tracePrefix: 'match-selection',
   getTable: () => table,
   getFilteredCount: () => filteredRows.value.length,
   getFlushData: () => ({
     totalMatches: matchRows.value.length,
   }),
+});
+
+watchEffect(() => {
+  document.title = loading.value ? 'Loading Matches | Player Journey Replay' : `${filteredRows.value.length} Matches | Player Journey Replay`;
 });
 
 const table = useVueTable({
@@ -139,15 +179,63 @@ const table = useVueTable({
   getRowId: (row) => row.id,
   state: {
     get sorting() {
-      return tableController.sorting.value;
+      return sorting.value;
     },
   },
   enableMultiSort: false,
   enableSortingRemoval: false,
-  onSortingChange: tableController.onSortingChange,
+  onSortingChange,
   getCoreRowModel: getCoreRowModel(),
   getSortedRowModel: getSortedRowModel(),
 });
+
+function handleMapChange(value: MapId | '' | undefined): void {
+  void updateMap(value ?? '');
+}
+
+function handlePlayerTypeChange(value: MatchPlayerTypeFilter): void {
+  void updatePlayerType(value);
+}
+
+function handlePlayerTypeClick(event: MouseEvent): void {
+  pendingPlayerTypeEventData.value = getDevEventData(event);
+}
+
+async function updateMap(value: MapId | ''): Promise<void> {
+  const trace = beginTrace('filter.map', {
+    previousMap: selectedMap.value,
+    nextMap: value,
+  });
+
+  try {
+    selectedMap.value = value;
+    trace?.step('updated selected map');
+    await finalizeTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function updatePlayerType(value: MatchPlayerTypeFilter): Promise<void> {
+  const eventData = pendingPlayerTypeEventData.value;
+  pendingPlayerTypeEventData.value = undefined;
+
+  const trace = beginTrace('filter.player-type', {
+    previousType: selectedPlayerType.value,
+    nextType: value,
+    ...eventData,
+  });
+
+  try {
+    selectedPlayerType.value = value;
+    trace?.step('updated selected player type');
+    await finalizeTrace(trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
 
 async function openMatch(row: MatchTableRow): Promise<void> {
   const trace = beginDevUiTrace('match-selection.open-match', {
@@ -214,29 +302,59 @@ onMounted(() => {
     page-class="match-selection-page"
     variant="matches"
     title="Match Selection"
-    :subtitle="`${matchRows.length} matches available`"
+    :subtitle="
+      filteredRows.length === matchRows.length
+        ? `${matchRows.length} matches available`
+        : `${filteredRows.length} of ${matchRows.length} matches`
+    "
     :error="error"
   >
     <template #actions>
-      <el-input
-        v-model="tableController.draftSearchQuery"
-        :prefix-icon="Search"
-        clearable
-        placeholder="Search match ID, referenced file, or area"
-        class="match-search"
-        @clear="tableController.handleSearchClear"
-        @keyup.enter="tableController.applySearch"
-      />
       <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
       <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
     </template>
 
+    <template #controls>
+      <section class="match-controls">
+        <el-select
+          :model-value="selectedMap"
+          clearable
+          placeholder="All maps"
+          class="match-filter"
+          @update:model-value="handleMapChange"
+        >
+          <el-option label="All maps" value="" />
+          <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
+        </el-select>
+
+        <el-radio-group
+          :model-value="selectedPlayerType"
+          @click.capture="handlePlayerTypeClick"
+          @update:model-value="handlePlayerTypeChange"
+        >
+          <el-radio-button value="human">Humans</el-radio-button>
+          <el-radio-button value="bot">Bots</el-radio-button>
+          <el-radio-button value="all">All</el-radio-button>
+        </el-radio-group>
+
+        <el-input
+          v-model="draftSearchQuery"
+          :prefix-icon="Search"
+          clearable
+          placeholder="Search match ID, referenced file, or area"
+          class="match-search"
+          @clear="handleSearchClear"
+          @keyup.enter="applySearch"
+        />
+      </section>
+    </template>
+
     <TanStackDataTable
-        :table="table"
-        empty-label="No matches found."
-        row-clickable
-        @row-click="openMatch"
-        @sort-request="tableController.handleSort"
-      />
+      :table="table"
+      empty-label="No matches found."
+      row-clickable
+      @row-click="openMatch"
+      @sort-request="handleSort"
+    />
   </DatasetBrowserShell>
 </template>

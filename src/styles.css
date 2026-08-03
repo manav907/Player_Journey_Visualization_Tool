@@ -60,7 +60,7 @@ body {
 
 .dataset-browser.is-matches {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .dataset-browser.is-stats {
@@ -87,8 +87,24 @@ body {
   line-height: 1.2;
 }
 
+.match-controls {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) auto minmax(240px, 360px);
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.match-filter {
+  width: 100%;
+}
+
 .match-search {
   width: min(420px, 42vw);
+}
+
+.match-controls .match-search {
+  width: 100%;
 }
 
 .dataset-browser-actions {
@@ -1060,6 +1076,10 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .match-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .stats-summary-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1099,6 +1119,7 @@ body {
     width: 100%;
   }
 
+  .match-controls,
   .stats-controls,
   .stats-summary-grid {
     grid-template-columns: 1fr;
