@@ -1,26 +1,15 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, Search, View } from '@element-plus/icons-vue';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useVueTable,
-  type SortingState,
-} from '@tanstack/vue-table';
-import { ElButton, ElTag } from 'element-plus';
-import ReferencedFilesPopover from '../components/ReferencedFilesPopover.vue';
+import { ArrowLeft, Search } from '@element-plus/icons-vue';
+import { createColumnHelper, getCoreRowModel, getSortedRowModel, useVueTable } from '@tanstack/vue-table';
+import { ElTag } from 'element-plus';
+import DatasetBrowserShell from '../components/DatasetBrowserShell.vue';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
-import {
-  beginDevUiTrace,
-  flushTraceToPaint,
-  getDevEventData,
-  logDevClick,
-  measureWithTrace,
-  type TraceData,
-} from '../lib/devUiTrace';
+import { beginDevUiTrace, flushTraceToPaint, getDevEventData, logDevClick, type TraceData } from '../lib/devUiTrace';
+import { createReferencedFilesColumn, createViewActionColumn } from '../lib/browserTableColumns';
 import { getReferencedFilesInfo } from '../lib/referencedFiles';
+import { useBrowserTableController } from '../lib/useBrowserTableController';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, PlayerType, ReplayEvent, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -62,9 +51,6 @@ const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
 const selectedMatchId = ref('');
 const selectedPlayerType = ref<PlayerTypeFilter>('human');
-const draftSearchQuery = ref('');
-const appliedSearchQuery = ref('');
-const sorting = ref<SortingState>([]);
 const pendingPlayerTypeEventData = ref<TraceData | undefined>(undefined);
 
 const mapOptions = computed(() => {
@@ -142,7 +128,7 @@ const playerStatsRows = computed<PlayerStatsRow[]>(() => {
 });
 
 const filteredRows = computed(() => {
-  const query = appliedSearchQuery.value.trim().toLowerCase();
+  const query = statsTableController.appliedSearchQuery.value.trim().toLowerCase();
 
   return playerStatsRows.value.filter((row) => {
     if (selectedMap.value && row.mapId !== selectedMap.value) {
@@ -187,6 +173,23 @@ const summary = computed(() => {
     botKills,
     lootEvents,
   };
+});
+
+const statsTableController = useBrowserTableController({
+  tracePrefix: 'player-stats',
+  getTable: () => table,
+  getFilteredCount: () => filteredRows.value.length,
+  getTraceMeasurements: () => [
+    {
+      key: 'summary',
+      label: 'evaluate summary',
+      measure: () => ({
+        matches: summary.value.matches,
+        players: summary.value.players,
+        rows: summary.value.rows,
+      }),
+    },
+  ],
 });
 
 watchEffect(() => {
@@ -262,24 +265,6 @@ function applyEventToStats(row: PlayerStatsRow, event: ReplayEvent): void {
       row.lootEvents += 1;
       break;
   }
-}
-
-async function finalizeStatsTrace(trace: ReturnType<typeof beginDevUiTrace>): Promise<void> {
-  const filteredCount = measureWithTrace(trace, 'evaluate filtered rows', () => filteredRows.value.length);
-  const summarySnapshot = measureWithTrace(trace, 'evaluate summary', () => ({
-    matches: summary.value.matches,
-    players: summary.value.players,
-    rows: summary.value.rows,
-  }));
-  const sortedCount = measureWithTrace(trace, 'evaluate sorted row model', () => table.getRowModel().rows.length);
-  await flushTraceToPaint(trace, {
-    filteredCount,
-    sortedCount,
-    summary: summarySnapshot,
-  });
-  trace?.end({
-    sorting: sorting.value,
-  });
 }
 
 async function openMatch(row: PlayerStatsRow): Promise<void> {
@@ -425,47 +410,17 @@ const columns = [
       monospace: true,
     },
   }),
-  columnHelper.accessor('filesReferenced', {
-    header: 'Files',
-    cell: ({ row, getValue }) =>
-      h(ReferencedFilesPopover, {
-        fileCount: getValue(),
-        files: row.original.referencedFilePaths,
-        folders: row.original.referencedFolders,
-      }),
-    meta: {
-      width: '150px',
-      align: 'right',
-    },
+  createReferencedFilesColumn(columnHelper, {
+    id: 'filesReferenced',
+    getFileCount: (row) => row.filesReferenced,
   }),
-  columnHelper.display({
-    id: 'actions',
-    header: '',
-    enableSorting: false,
-    cell: ({ row }) =>
-      h(
-        ElButton,
-        {
-          size: 'small',
-          icon: View,
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation();
-            logDevClick('player-stats.view-button', event, {
-              matchId: row.original.matchId,
-              playerId: row.original.playerId,
-            });
-            void openMatch(row.original);
-          },
-        },
-        {
-          default: () => 'View',
-        },
-      ),
-    meta: {
-      width: '92px',
-      align: 'right',
-      sticky: 'right',
-      action: true,
+  createViewActionColumn(columnHelper, {
+    onClick: (row, event) => {
+      logDevClick('player-stats.view-button', event, {
+        matchId: row.matchId,
+        playerId: row.playerId,
+      });
+      void openMatch(row);
     },
   }),
 ];
@@ -478,14 +433,12 @@ const table = useVueTable({
   getRowId: (row) => row.rowId,
   state: {
     get sorting() {
-      return sorting.value;
+      return statsTableController.sorting.value;
     },
   },
   enableMultiSort: false,
   enableSortingRemoval: false,
-  onSortingChange: (updater) => {
-    sorting.value = typeof updater === 'function' ? updater(sorting.value) : updater;
-  },
+  onSortingChange: statsTableController.onSortingChange,
   getCoreRowModel: getCoreRowModel(),
   getSortedRowModel: getSortedRowModel(),
 });
@@ -507,7 +460,7 @@ function handlePlayerTypeClick(event: MouseEvent): void {
 }
 
 async function updateMap(value: MapId | ''): Promise<void> {
-  const trace = beginDevUiTrace('player-stats.filter.map', {
+  const trace = statsTableController.beginTrace('filter.map', {
     previousMap: selectedMap.value,
     nextMap: value,
   });
@@ -515,7 +468,7 @@ async function updateMap(value: MapId | ''): Promise<void> {
   try {
     selectedMap.value = value;
     trace?.step('updated selected map');
-    await finalizeStatsTrace(trace);
+    await statsTableController.finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -523,7 +476,7 @@ async function updateMap(value: MapId | ''): Promise<void> {
 }
 
 async function updateSelectedMatch(value: string): Promise<void> {
-  const trace = beginDevUiTrace('player-stats.filter.match', {
+  const trace = statsTableController.beginTrace('filter.match', {
     previousMatchId: selectedMatchId.value,
     nextMatchId: value,
   });
@@ -531,7 +484,7 @@ async function updateSelectedMatch(value: string): Promise<void> {
   try {
     selectedMatchId.value = value;
     trace?.step('updated selected match');
-    await finalizeStatsTrace(trace);
+    await statsTableController.finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -542,7 +495,7 @@ async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
   const eventData = pendingPlayerTypeEventData.value;
   pendingPlayerTypeEventData.value = undefined;
 
-  const trace = beginDevUiTrace('player-stats.filter.player-type', {
+  const trace = statsTableController.beginTrace('filter.player-type', {
     previousType: selectedPlayerType.value,
     nextType: value,
     ...eventData,
@@ -551,26 +504,7 @@ async function updatePlayerType(value: PlayerTypeFilter): Promise<void> {
   try {
     selectedPlayerType.value = value;
     trace?.step('updated selected player type');
-    await finalizeStatsTrace(trace);
-  } catch (error) {
-    trace?.fail(error);
-    throw error;
-  }
-}
-
-async function commitSearch(reason: 'enter' | 'clear'): Promise<void> {
-  const trace = beginDevUiTrace('player-stats.search', {
-    reason,
-    draftQuery: draftSearchQuery.value,
-    previousQuery: appliedSearchQuery.value,
-  });
-
-  try {
-    appliedSearchQuery.value = draftSearchQuery.value;
-    trace?.step('applied search query', {
-      appliedQuery: appliedSearchQuery.value,
-    });
-    await finalizeStatsTrace(trace);
+    await statsTableController.finalizeTrace(trace);
   } catch (error) {
     trace?.fail(error);
     throw error;
@@ -596,168 +530,105 @@ async function navigateToMatches(event?: MouseEvent): Promise<void> {
   }
 }
 
-async function applySearch(): Promise<void> {
-  await commitSearch('enter');
-}
-
-async function handleSearchClear(): Promise<void> {
-  draftSearchQuery.value = '';
-  await commitSearch('clear');
-}
-
-async function handleSort(columnId: string): Promise<void> {
-  const trace = beginDevUiTrace('player-stats.sort', {
-    columnId,
-    beforeSorting: sorting.value,
-  });
-
-  const column = table.getColumn(columnId);
-  if (!column) {
-    trace?.end({
-      reason: 'column-missing',
-    });
-    return;
-  }
-
-  try {
-    const direction = column.getIsSorted();
-    trace?.step('resolved current sort direction', {
-      direction,
-    });
-
-    if (direction === 'asc') {
-      column.toggleSorting(true, false);
-      trace?.step('toggled to desc');
-      await finalizeStatsTrace(trace);
-      return;
-    }
-
-    if (direction === 'desc') {
-      column.toggleSorting(false, false);
-      trace?.step('toggled to asc');
-      await finalizeStatsTrace(trace);
-      return;
-    }
-
-    const firstSortDesc = column.getFirstSortDir() === 'desc';
-    trace?.step('resolved first sort direction', {
-      firstSortDesc,
-    });
-    column.toggleSorting(firstSortDesc, false);
-    trace?.step('applied initial sort');
-    await finalizeStatsTrace(trace);
-  } catch (error) {
-    trace?.fail(error);
-    throw error;
-  }
-}
-
 onMounted(() => {
   loadDataset();
 });
 </script>
 
 <template>
-  <main class="player-stats-page">
-    <section class="stats-browser">
-      <div class="match-browser-header">
-        <div>
-          <label class="field-label">Player Stats</label>
-          <strong>{{ summary.rows }} player-match rows</strong>
-        </div>
-        <div class="match-browser-actions">
-          <el-button :icon="ArrowLeft" @click="navigateToMatches($event)">Matches</el-button>
-        </div>
-      </div>
+  <DatasetBrowserShell
+    page-class="player-stats-page"
+    variant="stats"
+    title="Player Stats"
+    :subtitle="`${summary.rows} player-match rows`"
+    :error="error"
+  >
+    <template #actions>
+      <el-button :icon="ArrowLeft" @click="navigateToMatches($event)">Matches</el-button>
+    </template>
 
-      <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+    <template #controls>
+      <section class="stats-controls">
+        <el-select
+          :model-value="selectedMap"
+          clearable
+          placeholder="All maps"
+          class="stats-filter"
+          @update:model-value="handleMapChange"
+        >
+          <el-option label="All maps" value="" />
+          <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
+        </el-select>
 
-      <template v-else>
-        <section class="stats-controls">
-          <el-select
-            :model-value="selectedMap"
-            clearable
-            placeholder="All maps"
-            class="stats-filter"
-            @update:model-value="handleMapChange"
-          >
-            <el-option label="All maps" value="" />
-            <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
-          </el-select>
+        <el-select
+          :model-value="selectedMatchId"
+          filterable
+          clearable
+          placeholder="All matches"
+          class="stats-match-filter"
+          @update:model-value="handleMatchChange"
+        >
+          <el-option label="All matches" value="" />
+          <el-option v-for="option in matchOptions" :key="option.value" :label="option.label" :value="option.value" />
+        </el-select>
 
-          <el-select
-            :model-value="selectedMatchId"
-            filterable
-            clearable
-            placeholder="All matches"
-            class="stats-match-filter"
-            @update:model-value="handleMatchChange"
-          >
-            <el-option label="All matches" value="" />
-            <el-option
-              v-for="option in matchOptions"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
+        <el-radio-group
+          :model-value="selectedPlayerType"
+          @click.capture="handlePlayerTypeClick"
+          @update:model-value="handlePlayerTypeChange"
+        >
+          <el-radio-button value="human">Humans</el-radio-button>
+          <el-radio-button value="bot">Bots</el-radio-button>
+          <el-radio-button value="all">All</el-radio-button>
+        </el-radio-group>
 
-          <el-radio-group
-            :model-value="selectedPlayerType"
-            @click.capture="handlePlayerTypeClick"
-            @update:model-value="handlePlayerTypeChange"
-          >
-            <el-radio-button value="human">Humans</el-radio-button>
-            <el-radio-button value="bot">Bots</el-radio-button>
-            <el-radio-button value="all">All</el-radio-button>
-          </el-radio-group>
-
-          <el-input
-            v-model="draftSearchQuery"
-            :prefix-icon="Search"
-            clearable
-            placeholder="Search player, match, or map"
-            class="stats-search"
-            @clear="handleSearchClear"
-            @keyup.enter="applySearch"
-          />
-        </section>
-
-        <section class="stats-summary-grid">
-          <div class="info-item">
-            <span>Matches</span>
-            <strong>{{ summary.matches }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Players</span>
-            <strong>{{ summary.players }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Kills</span>
-            <strong>{{ summary.kills }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Deaths</span>
-            <strong>{{ summary.deaths }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Bot Kills</span>
-            <strong>{{ summary.botKills }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Loot</span>
-            <strong>{{ summary.lootEvents }}</strong>
-          </div>
-        </section>
-
-        <TanStackDataTable
-          :table="table"
-          empty-label="No player rows found."
-          row-clickable
-          @row-click="openMatch"
-          @sort-request="handleSort"
+        <el-input
+          v-model="statsTableController.draftSearchQuery"
+          :prefix-icon="Search"
+          clearable
+          placeholder="Search player, match, or map"
+          class="stats-search"
+          @clear="statsTableController.handleSearchClear"
+          @keyup.enter="statsTableController.applySearch"
         />
-      </template>
-    </section>
-  </main>
+      </section>
+    </template>
+
+    <template #summary>
+      <section class="stats-summary-grid">
+        <div class="info-item">
+          <span>Matches</span>
+          <strong>{{ summary.matches }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Players</span>
+          <strong>{{ summary.players }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Kills</span>
+          <strong>{{ summary.kills }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Deaths</span>
+          <strong>{{ summary.deaths }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Bot Kills</span>
+          <strong>{{ summary.botKills }}</strong>
+        </div>
+        <div class="info-item">
+          <span>Loot</span>
+          <strong>{{ summary.lootEvents }}</strong>
+        </div>
+      </section>
+    </template>
+
+    <TanStackDataTable
+      :table="table"
+      empty-label="No player rows found."
+      row-clickable
+      @row-click="openMatch"
+      @sort-request="statsTableController.handleSort"
+    />
+  </DatasetBrowserShell>
 </template>

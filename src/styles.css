@@ -51,30 +51,28 @@ body {
   overflow: hidden;
 }
 
-.match-browser,
-.stats-browser {
+.dataset-browser {
   height: 100%;
   min-height: 0;
   padding: 14px 18px 0;
   background: #f8fafc;
 }
 
-.match-browser {
+.dataset-browser.is-matches {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-.stats-browser {
+.dataset-browser.is-stats {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
-.match-browser > .tanstack-table-shell,
-.stats-browser > .tanstack-table-shell {
+.dataset-browser > .tanstack-table-shell {
   min-height: 0;
 }
 
-.match-browser-header {
+.dataset-browser-header {
   display: flex;
   align-items: end;
   justify-content: space-between;
@@ -82,7 +80,7 @@ body {
   margin-bottom: 10px;
 }
 
-.match-browser-header strong {
+.dataset-browser-header strong {
   display: block;
   color: #172033;
   font-size: 18px;
@@ -93,7 +91,7 @@ body {
   width: min(420px, 42vw);
 }
 
-.match-browser-actions {
+.dataset-browser-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1082,16 +1080,16 @@ body {
     padding: 8px;
   }
 
-  .match-browser {
+  .dataset-browser {
     padding: 12px;
   }
 
-  .match-browser-header {
+  .dataset-browser-header {
     display: grid;
     align-items: start;
   }
 
-  .match-browser-actions {
+  .dataset-browser-actions {
     display: grid;
     justify-content: stretch;
     width: 100%;

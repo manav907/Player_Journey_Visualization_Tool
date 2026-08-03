@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { DataAnalysis, Search, User, View } from '@element-plus/icons-vue';
+import { DataAnalysis, Search, User } from '@element-plus/icons-vue';
 import {
   createColumnHelper,
   getCoreRowModel,
   getSortedRowModel,
-  useVueTable,
-  type SortingState,
+  useVueTable
 } from '@tanstack/vue-table';
-import { ElButton } from 'element-plus';
-import ReferencedFilesPopover from '../components/ReferencedFilesPopover.vue';
+import DatasetBrowserShell from '../components/DatasetBrowserShell.vue';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
-import { beginDevUiTrace, flushTraceToPaint, logDevClick, measureWithTrace } from '../lib/devUiTrace';
+import { beginDevUiTrace, flushTraceToPaint, logDevClick } from '../lib/devUiTrace';
+import { createReferencedFilesColumn, createViewActionColumn } from '../lib/browserTableColumns';
 import { getReferencedFilesInfo } from '../lib/referencedFiles';
+import { useBrowserTableController } from '../lib/useBrowserTableController';
 import { useReplayDataset } from '../lib/useReplayDataset';
 
 interface MatchTableRow {
@@ -30,9 +30,6 @@ interface MatchTableRow {
 
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
-const draftSearchQuery = ref('');
-const appliedSearchQuery = ref('');
-const sorting = ref<SortingState>([]);
 
 const matchRows = computed<MatchTableRow[]>(() =>
   matches.value.map((match) => {
@@ -56,7 +53,7 @@ const matchRows = computed<MatchTableRow[]>(() =>
 );
 
 const filteredRows = computed(() => {
-  const query = appliedSearchQuery.value.trim().toLowerCase();
+  const query = tableController.appliedSearchQuery.value.trim().toLowerCase();
 
   if (!query) {
     return matchRows.value;
@@ -104,18 +101,9 @@ const columns = [
       align: 'right',
     },
   }),
-  columnHelper.accessor('fileCount', {
-    header: 'Files',
-    cell: ({ row, getValue }) =>
-      h(ReferencedFilesPopover, {
-        fileCount: getValue(),
-        files: row.original.referencedFilePaths,
-        folders: row.original.referencedFolders,
-      }),
-    meta: {
-      width: '150px',
-      align: 'right',
-    },
+  createReferencedFilesColumn(columnHelper, {
+    id: 'fileCount',
+    getFileCount: (row) => row.fileCount,
   }),
   columnHelper.accessor('area', {
     header: 'Area',
@@ -124,36 +112,24 @@ const columns = [
       width: '150px',
     },
   }),
-  columnHelper.display({
-    id: 'actions',
-    header: '',
-    enableSorting: false,
-    cell: ({ row }) =>
-      h(
-        ElButton,
-        {
-          size: 'small',
-          icon: View,
-          onClick: (event: MouseEvent) => {
-            event.stopPropagation();
-            logDevClick('match-selection.view-button', event, {
-              matchId: row.original.id,
-            });
-            void openMatch(row.original);
-          },
-        },
-        {
-          default: () => 'View',
-        },
-      ),
-    meta: {
-      width: '92px',
-      align: 'right',
-      sticky: 'right',
-      action: true,
+  createViewActionColumn(columnHelper, {
+    onClick: (row, event) => {
+      logDevClick('match-selection.view-button', event, {
+        matchId: row.id,
+      });
+      void openMatch(row);
     },
   }),
 ];
+
+const tableController = useBrowserTableController({
+  tracePrefix: 'match-selection',
+  getTable: () => table,
+  getFilteredCount: () => filteredRows.value.length,
+  getFlushData: () => ({
+    totalMatches: matchRows.value.length,
+  }),
+});
 
 const table = useVueTable({
   get data() {
@@ -163,30 +139,15 @@ const table = useVueTable({
   getRowId: (row) => row.id,
   state: {
     get sorting() {
-      return sorting.value;
+      return tableController.sorting.value;
     },
   },
   enableMultiSort: false,
   enableSortingRemoval: false,
-  onSortingChange: (updater) => {
-    sorting.value = typeof updater === 'function' ? updater(sorting.value) : updater;
-  },
+  onSortingChange: tableController.onSortingChange,
   getCoreRowModel: getCoreRowModel(),
   getSortedRowModel: getSortedRowModel(),
 });
-
-async function finalizeTableTrace(trace: ReturnType<typeof beginDevUiTrace>): Promise<void> {
-  const filteredCount = measureWithTrace(trace, 'evaluate filtered rows', () => filteredRows.value.length);
-  const sortedCount = measureWithTrace(trace, 'evaluate sorted row model', () => table.getRowModel().rows.length);
-  await flushTraceToPaint(trace, {
-    filteredCount,
-    sortedCount,
-    totalMatches: matchRows.value.length,
-  });
-  trace?.end({
-    sorting: sorting.value,
-  });
-}
 
 async function openMatch(row: MatchTableRow): Promise<void> {
   const trace = beginDevUiTrace('match-selection.open-match', {
@@ -243,119 +204,39 @@ async function openPlayerStats(event?: MouseEvent): Promise<void> {
   }
 }
 
-async function commitSearch(reason: 'enter' | 'clear'): Promise<void> {
-  const trace = beginDevUiTrace('match-selection.search', {
-    reason,
-    draftQuery: draftSearchQuery.value,
-    previousQuery: appliedSearchQuery.value,
-  });
-
-  try {
-    appliedSearchQuery.value = draftSearchQuery.value;
-    trace?.step('applied search query', {
-      appliedQuery: appliedSearchQuery.value,
-    });
-    await finalizeTableTrace(trace);
-  } catch (error) {
-    trace?.fail(error);
-    throw error;
-  }
-}
-
-async function applySearch(): Promise<void> {
-  await commitSearch('enter');
-}
-
-async function handleSearchClear(): Promise<void> {
-  draftSearchQuery.value = '';
-  await commitSearch('clear');
-}
-
-async function handleSort(columnId: string): Promise<void> {
-  const trace = beginDevUiTrace('match-selection.sort', {
-    columnId,
-    beforeSorting: sorting.value,
-  });
-
-  const column = table.getColumn(columnId);
-  if (!column) {
-    trace?.end({
-      reason: 'column-missing',
-    });
-    return;
-  }
-
-  try {
-    const direction = column.getIsSorted();
-    trace?.step('resolved current sort direction', {
-      direction,
-    });
-
-    if (direction === 'asc') {
-      column.toggleSorting(true, false);
-      trace?.step('toggled to desc');
-      await finalizeTableTrace(trace);
-      return;
-    }
-
-    if (direction === 'desc') {
-      column.toggleSorting(false, false);
-      trace?.step('toggled to asc');
-      await finalizeTableTrace(trace);
-      return;
-    }
-
-    const firstSortDesc = column.getFirstSortDir() === 'desc';
-    trace?.step('resolved first sort direction', {
-      firstSortDesc,
-    });
-    column.toggleSorting(firstSortDesc, false);
-    trace?.step('applied initial sort');
-    await finalizeTableTrace(trace);
-  } catch (error) {
-    trace?.fail(error);
-    throw error;
-  }
-}
-
 onMounted(() => {
   loadDataset();
 });
 </script>
 
 <template>
-  <main class="match-selection-page">
-    <section class="match-browser">
-      <div class="match-browser-header">
-        <div>
-          <label class="field-label">Match Selection</label>
-          <strong>{{ matchRows.length }} matches available</strong>
-        </div>
-        <div class="match-browser-actions">
-          <el-input
-            v-model="draftSearchQuery"
-            :prefix-icon="Search"
-            clearable
-            placeholder="Search match ID, referenced file, or area"
-            class="match-search"
-            @clear="handleSearchClear"
-            @keyup.enter="applySearch"
-          />
-          <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
-          <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
-        </div>
-      </div>
+  <DatasetBrowserShell
+    page-class="match-selection-page"
+    variant="matches"
+    title="Match Selection"
+    :subtitle="`${matchRows.length} matches available`"
+    :error="error"
+  >
+    <template #actions>
+      <el-input
+        v-model="tableController.draftSearchQuery"
+        :prefix-icon="Search"
+        clearable
+        placeholder="Search match ID, referenced file, or area"
+        class="match-search"
+        @clear="tableController.handleSearchClear"
+        @keyup.enter="tableController.applySearch"
+      />
+      <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
+      <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
+    </template>
 
-      <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
-
-      <TanStackDataTable
-        v-else
+    <TanStackDataTable
         :table="table"
         empty-label="No matches found."
         row-clickable
         @row-click="openMatch"
-        @sort-request="handleSort"
+        @sort-request="tableController.handleSort"
       />
-    </section>
-  </main>
+  </DatasetBrowserShell>
 </template>
