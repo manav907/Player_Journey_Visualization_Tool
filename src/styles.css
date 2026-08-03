@@ -712,6 +712,76 @@ body {
   min-width: 0;
 }
 
+.referenced-files-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.referenced-files-count {
+  color: #172033;
+  font-variant-numeric: tabular-nums;
+}
+
+.referenced-files-popper {
+  max-width: 460px;
+}
+
+.referenced-files-popover {
+  display: grid;
+  gap: 10px;
+}
+
+.referenced-files-popover-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.referenced-files-note {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.referenced-files-groups {
+  display: grid;
+  gap: 10px;
+  max-height: 280px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.referenced-files-group {
+  display: grid;
+  gap: 6px;
+}
+
+.referenced-files-folder {
+  color: #475569;
+  font-size: 12px;
+}
+
+.referenced-files-list {
+  margin: 0;
+  padding-left: 18px;
+  color: #172033;
+  font-family: ui-monospace, "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.referenced-files-item {
+  overflow-wrap: anywhere;
+}
+
+.referenced-files-empty {
+  color: #64748b;
+  font-size: 12px;
+}
+
 .replay-icon {
   --replay-icon-fill: #64748b;
   --replay-icon-stroke: #ffffff;

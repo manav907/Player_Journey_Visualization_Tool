@@ -10,6 +10,7 @@ import {
   type SortingState,
 } from '@tanstack/vue-table';
 import { ElButton, ElTag } from 'element-plus';
+import ReferencedFilesPopover from '../components/ReferencedFilesPopover.vue';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
 import {
   beginDevUiTrace,
@@ -19,6 +20,7 @@ import {
   measureWithTrace,
   type TraceData,
 } from '../lib/devUiTrace';
+import { getReferencedFilesInfo } from '../lib/referencedFiles';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, PlayerType, ReplayEvent, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -50,6 +52,8 @@ interface PlayerStatsRow {
   lastSeenMs: number;
   observedMs: number;
   filesReferenced: number;
+  referencedFilePaths: string[];
+  referencedFolders: string[];
   searchText: string;
 }
 
@@ -201,6 +205,7 @@ watch(
 
 function createStatsRow(match: ReplayMatch, player: ReplayPlayer): PlayerStatsRow {
   const area = match.area ?? match.mapLabel;
+  const referencedFilesInfo = getReferencedFilesInfo(match);
 
   return {
     rowId: `${match.id}:${player.id}`,
@@ -221,7 +226,9 @@ function createStatsRow(match: ReplayMatch, player: ReplayPlayer): PlayerStatsRo
     firstSeenMs: Number.POSITIVE_INFINITY,
     lastSeenMs: 0,
     observedMs: 0,
-    filesReferenced: match.source?.fileCount ?? match.players.length,
+    filesReferenced: referencedFilesInfo.fileCount,
+    referencedFilePaths: referencedFilesInfo.files,
+    referencedFolders: referencedFilesInfo.folders,
     searchText: `${player.id} ${player.label} ${match.id} ${area}`.toLowerCase(),
   };
 }
@@ -420,9 +427,14 @@ const columns = [
   }),
   columnHelper.accessor('filesReferenced', {
     header: 'Files',
-    cell: (info) => info.getValue(),
+    cell: ({ row, getValue }) =>
+      h(ReferencedFilesPopover, {
+        fileCount: getValue(),
+        files: row.original.referencedFilePaths,
+        folders: row.original.referencedFolders,
+      }),
     meta: {
-      width: '82px',
+      width: '150px',
       align: 'right',
     },
   }),

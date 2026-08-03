@@ -10,10 +10,11 @@ import {
   type SortingState,
 } from '@tanstack/vue-table';
 import { ElButton } from 'element-plus';
+import ReferencedFilesPopover from '../components/ReferencedFilesPopover.vue';
 import TanStackDataTable from '../components/TanStackDataTable.vue';
 import { beginDevUiTrace, flushTraceToPaint, logDevClick, measureWithTrace } from '../lib/devUiTrace';
+import { getReferencedFilesInfo } from '../lib/referencedFiles';
 import { useReplayDataset } from '../lib/useReplayDataset';
-import type { ReplayMatch } from '../types/replay';
 
 interface MatchTableRow {
   id: string;
@@ -21,7 +22,8 @@ interface MatchTableRow {
   playerCount: number;
   botCount: number;
   fileCount: number;
-  referencedFiles: string;
+  referencedFilePaths: string[];
+  referencedFolders: string[];
   area: string;
   searchText: string;
 }
@@ -34,9 +36,9 @@ const sorting = ref<SortingState>([]);
 
 const matchRows = computed<MatchTableRow[]>(() =>
   matches.value.map((match) => {
+    const referencedFilesInfo = getReferencedFilesInfo(match);
     const playerCount = match.playerCount ?? match.players.filter((player) => player.type === 'human').length;
     const botCount = match.botCount ?? match.players.filter((player) => player.type === 'bot').length;
-    const referencedFiles = getReferencedFiles(match).join(', ');
     const area = match.area ?? match.mapLabel;
 
     return {
@@ -44,10 +46,11 @@ const matchRows = computed<MatchTableRow[]>(() =>
       entityCount: playerCount + botCount,
       playerCount,
       botCount,
-      fileCount: match.source?.fileCount ?? match.players.length,
-      referencedFiles,
+      fileCount: referencedFilesInfo.fileCount,
+      referencedFilePaths: referencedFilesInfo.files,
+      referencedFolders: referencedFilesInfo.folders,
       area,
-      searchText: `${match.id} ${area} ${referencedFiles}`.toLowerCase(),
+      searchText: `${match.id} ${area} ${referencedFilesInfo.searchText}`.toLowerCase(),
     };
   }),
 );
@@ -102,18 +105,16 @@ const columns = [
     },
   }),
   columnHelper.accessor('fileCount', {
-    header: 'Files Referenced',
-    cell: (info) => info.getValue(),
+    header: 'Files',
+    cell: ({ row, getValue }) =>
+      h(ReferencedFilesPopover, {
+        fileCount: getValue(),
+        files: row.original.referencedFilePaths,
+        folders: row.original.referencedFolders,
+      }),
     meta: {
       width: '150px',
       align: 'right',
-    },
-  }),
-  columnHelper.accessor('referencedFiles', {
-    header: 'Referenced Files',
-    cell: (info) => info.getValue(),
-    meta: {
-      minWidth: '260px',
     },
   }),
   columnHelper.accessor('area', {
@@ -240,18 +241,6 @@ async function openPlayerStats(event?: MouseEvent): Promise<void> {
     trace?.fail(error);
     throw error;
   }
-}
-
-function getReferencedFiles(match: ReplayMatch): string[] {
-  if (match.source?.files?.length) {
-    return match.source.files;
-  }
-
-  if (match.source?.folders.length) {
-    return match.source.folders;
-  }
-
-  return match.date ? [match.date] : [];
 }
 
 async function commitSearch(reason: 'enter' | 'clear'): Promise<void> {
