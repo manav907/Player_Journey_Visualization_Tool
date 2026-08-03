@@ -25,6 +25,15 @@ interface MatchTableRow {
   entityCount: number;
   playerCount: number;
   botCount: number;
+  kills: number;
+  deaths: number;
+  botKills: number;
+  botDeaths: number;
+  stormDeaths: number;
+  lootEvents: number;
+  positionSamples: number;
+  totalEvents: number;
+  observedMs: number;
   fileCount: number;
   referencedFilePaths: string[];
   referencedFolders: string[];
@@ -50,12 +59,86 @@ const mapOptions = computed(() => {
     .sort((left, right) => left.label.localeCompare(right.label));
 });
 
+function summarizeMatch(match: { events: Array<{ event: string; t: number }> }): {
+  kills: number;
+  deaths: number;
+  botKills: number;
+  botDeaths: number;
+  stormDeaths: number;
+  lootEvents: number;
+  positionSamples: number;
+  totalEvents: number;
+  observedMs: number;
+} {
+  let kills = 0;
+  let deaths = 0;
+  let botKills = 0;
+  let botDeaths = 0;
+  let stormDeaths = 0;
+  let lootEvents = 0;
+  let positionSamples = 0;
+  let firstSeenMs = Number.POSITIVE_INFINITY;
+  let lastSeenMs = 0;
+
+  for (const event of match.events) {
+    firstSeenMs = Math.min(firstSeenMs, event.t);
+    lastSeenMs = Math.max(lastSeenMs, event.t);
+
+    switch (event.event) {
+      case 'Position':
+      case 'BotPosition':
+        positionSamples += 1;
+        break;
+      case 'Kill':
+        kills += 1;
+        break;
+      case 'Killed':
+        deaths += 1;
+        break;
+      case 'BotKill':
+        botKills += 1;
+        break;
+      case 'BotKilled':
+        botDeaths += 1;
+        break;
+      case 'KilledByStorm':
+        stormDeaths += 1;
+        break;
+      case 'Loot':
+        lootEvents += 1;
+        break;
+    }
+  }
+
+  return {
+    kills,
+    deaths,
+    botKills,
+    botDeaths,
+    stormDeaths,
+    lootEvents,
+    positionSamples,
+    totalEvents: match.events.length,
+    observedMs: match.events.length > 0 ? Math.max(0, lastSeenMs - firstSeenMs) : 0,
+  };
+}
+
+function formatTime(value: number): string {
+  const totalSeconds = Math.floor(value / 1000);
+  const minutes = Math.floor(totalSeconds / 60)
+    .toString()
+    .padStart(2, '0');
+  const seconds = (totalSeconds % 60).toString().padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}
+
 const matchRows = computed<MatchTableRow[]>(() =>
   matches.value.map((match) => {
     const referencedFilesInfo = getReferencedFilesInfo(match);
     const playerCount = match.playerCount ?? match.players.filter((player) => player.type === 'human').length;
     const botCount = match.botCount ?? match.players.filter((player) => player.type === 'bot').length;
     const area = match.area ?? match.mapLabel;
+    const summary = summarizeMatch(match);
 
     return {
       id: match.id,
@@ -63,6 +146,15 @@ const matchRows = computed<MatchTableRow[]>(() =>
       entityCount: playerCount + botCount,
       playerCount,
       botCount,
+      kills: summary.kills,
+      deaths: summary.deaths,
+      botKills: summary.botKills,
+      botDeaths: summary.botDeaths,
+      stormDeaths: summary.stormDeaths,
+      lootEvents: summary.lootEvents,
+      positionSamples: summary.positionSamples,
+      totalEvents: summary.totalEvents,
+      observedMs: summary.observedMs,
       fileCount: referencedFilesInfo.fileCount,
       referencedFilePaths: referencedFilesInfo.files,
       referencedFolders: referencedFilesInfo.folders,
@@ -125,6 +217,79 @@ const columns = [
     meta: {
       width: '80px',
       align: 'right',
+    },
+  }),
+  columnHelper.accessor('kills', {
+    header: 'Kills',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '86px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('deaths', {
+    header: 'Deaths',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '92px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('botKills', {
+    header: 'Bot Kills',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '106px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('botDeaths', {
+    header: 'Bot Deaths',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '116px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('stormDeaths', {
+    header: 'Storm',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '92px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('lootEvents', {
+    header: 'Loot',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '86px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('positionSamples', {
+    header: 'Positions',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '112px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('totalEvents', {
+    header: 'Events',
+    cell: (info) => info.getValue(),
+    meta: {
+      width: '96px',
+      align: 'right',
+    },
+  }),
+  columnHelper.accessor('observedMs', {
+    header: 'Observed',
+    cell: ({ getValue }) => formatTime(getValue()),
+    meta: {
+      width: '112px',
+      align: 'right',
+      monospace: true,
     },
   }),
   createReferencedFilesColumn(columnHelper, {
