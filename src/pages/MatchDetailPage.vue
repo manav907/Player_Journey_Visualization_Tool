@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
+import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
 import {
   drawReplay,
   getReplayInteractionTarget,
@@ -120,6 +121,13 @@ const hoveredEvent = computed(() =>
 );
 const isEventTargetHovered = computed(() => hoveredReplayTarget.value?.type === 'event');
 
+interface EventFeedEntry {
+  event: ReplayEvent;
+  iconEventName: ReplayIconEventName;
+  title: string;
+  detail: string;
+}
+
 const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   const match = currentMatch.value;
   if (!match) {
@@ -151,7 +159,7 @@ const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   return stats;
 });
 
-const eventFeed = computed(() => {
+const eventFeed = computed<EventFeedEntry[]>(() => {
   const match = currentMatch.value;
   if (!match) {
     return [];
@@ -166,7 +174,19 @@ const eventFeed = computed(() => {
         selectedEventSet.value.has(event.event),
     )
     .sort((a, b) => b.t - a.t)
-    .slice(0, 10);
+    .slice(0, 10)
+    .map((event) => {
+      const iconEventName = asReplayIconEventName(event.event);
+      const actor = match.players.find((player) => player.id === event.playerId);
+      const actorLabel = actor?.label ?? event.playerId;
+      const actorType = actor?.type ?? 'human';
+      return {
+        event,
+        iconEventName,
+        title: getReplayEventFeedTitle(iconEventName, actorLabel, actorType),
+        detail: getReplayEventFeedDetail(iconEventName, actorLabel, actorType),
+      };
+    });
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
@@ -577,25 +597,30 @@ onBeforeUnmount(() => {
           <label class="field-label">Event Feed</label>
           <div class="event-list">
             <el-tooltip
-              v-for="event in eventFeed"
-              :key="`${event.playerId}-${event.t}-${event.event}`"
+              v-for="entry in eventFeed"
+              :key="`${entry.event.playerId}-${entry.event.t}-${entry.event.event}`"
               placement="left"
               :show-after="180"
               popper-class="event-help-tooltip-popper"
             >
               <template #content>
-                <ReplayEventHelpTooltip :event-name="asReplayIconEventName(event.event)" />
+                <ReplayEventHelpTooltip :event-name="entry.iconEventName" />
               </template>
 
               <button
                 type="button"
                 class="event-row event-row-button"
-                @click="seekToEvent(event)"
+                @click="seekToEvent(entry.event)"
               >
-                <span class="event-time">{{ formatTime(event.t) }}</span>
-                <ReplayIcon :event-name="asReplayIconEventName(event.event)" />
-                <span class="event-name">{{ event.event }}</span>
-                <span class="event-player">{{ playerLabel(event.playerId) }}</span>
+                <span class="event-time">{{ formatTime(entry.event.t) }}</span>
+                <ReplayIcon :event-name="entry.iconEventName" />
+                <span class="event-copy">
+                  <span class="event-title-row">
+                    <span class="event-title">{{ entry.title }}</span>
+                    <span class="event-code">{{ entry.event.event }}</span>
+                  </span>
+                  <span class="event-detail">{{ entry.detail }}</span>
+                </span>
               </button>
             </el-tooltip>
             <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>

@@ -1,63 +1,116 @@
 import type { ReplayIconEventName } from './replayIconStyles';
+import type { PlayerType } from '../types/replay';
 
 export interface ReplayEventHelpEntry {
   label: string;
-  meaning: string;
-  attribution: string;
-  interpretation: string;
+  code: ReplayIconEventName;
+  summary: string;
+  readAs: string;
+  doNotAssume: string;
+  useFor: string;
 }
 
 export const REPLAY_EVENT_HELP: Record<ReplayIconEventName, ReplayEventHelpEntry> = {
   Kill: {
-    label: 'Kill',
-    meaning: 'Human-combat kill signal recorded in this event stream.',
-    attribution:
-      "Attached to the reporting entity's timeline, position, and timestamp. In this dataset, this row alone does not reliably identify a separate victim record.",
-    interpretation:
-      'Use it as a human-vs-human combat hotspot near the reporting entity. Do not treat it as a full killer-victim reconstruction by itself.',
+    label: 'Human Kill',
+    code: 'Kill',
+    summary: "A human-combat kill signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity was credited with a human-vs-human kill at or near this location.',
+    doNotAssume: 'This row does not name the victim, and it does not prove a full killer-victim reconstruction by itself.',
+    useFor: "Human combat hotspots and the reporting entity's live kill count.",
   },
   Killed: {
-    label: 'Killed',
-    meaning: 'Human-combat death signal recorded in this event stream.',
-    attribution:
-      "Attached to the reporting entity's own timeline, position, and timestamp. In tested matches, Kill and Killed can appear on the same player file.",
-    interpretation:
-      'Use it as a death hotspot marker. Treat opponent identity and exact pairwise attribution as ambiguous unless other evidence supports it.',
+    label: 'Human Death',
+    code: 'Killed',
+    summary: "A human-combat death signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity died in human-vs-human combat at or near this location.',
+    doNotAssume:
+      'This row does not name the killer. In tested matches, Kill and Killed can appear on the same player file.',
+    useFor: "Death hotspots and end-of-journey interpretation for the reporting entity.",
   },
   BotKill: {
-    label: 'BotKill',
-    meaning: 'Bot-related kill signal where the reporting entity is credited with killing a bot.',
-    attribution:
-      "Attached to the reporting entity's timeline, position, and timestamp. The killed bot may not have a separate telemetry path or target id in the data.",
-    interpretation:
-      "Good for bot-engagement hotspots. Do not expect this event alone to let you reconstruct the killed bot's path.",
+    label: 'Bot Kill',
+    code: 'BotKill',
+    summary: "A bot-kill signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity was credited with killing a bot at or near this location.',
+    doNotAssume: 'The killed bot may have no separate telemetry path, marker, or target id in the dataset.',
+    useFor: "Bot engagement hotspots and the reporting entity's live kill count.",
   },
   BotKilled: {
-    label: 'BotKilled',
-    meaning: 'Bot-related death signal where the reporting entity dies in bot-related combat.',
-    attribution:
-      "Attached to the reporting entity's timeline, position, and timestamp rather than a named killer-bot entity record.",
-    interpretation:
-      "Use it as the reporting entity's death location in bot combat. Treat the killer bot's identity and path as unknown unless other data supports it.",
+    label: 'Bot-Caused Death',
+    code: 'BotKilled',
+    summary: "A bot-combat death signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity died in bot-related combat at or near this location.',
+    doNotAssume:
+      'This row does not identify which bot killed them, and a later same-location Position row can still appear.',
+    useFor: "Bot-caused death locations and end-of-journey interpretation for the reporting entity.",
   },
   KilledByStorm: {
-    label: 'KilledByStorm',
-    meaning: 'Storm death marker.',
-    attribution:
-      "Attached to the reporting entity's storm-death position and timestamp.",
-    interpretation:
-      'Useful for spotting pressure routes, failed rotations, and unsafe extraction timing.',
+    label: 'Storm Death',
+    code: 'KilledByStorm',
+    summary: "A storm-death signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity died to the storm at this location.',
+    doNotAssume: 'This is a pressure-death marker, not a combat attribution row.',
+    useFor: 'Rotation failures, storm pressure analysis, and unsafe route review.',
   },
   Loot: {
-    label: 'Loot',
-    meaning: 'Loot interaction marker.',
-    attribution:
-      "Attached to the reporting entity's position and timestamp when the loot event was reported.",
-    interpretation:
-      'Use it as an item-interaction density signal, not as direct proof of item quality, value, or full inventory state.',
+    label: 'Loot Interaction',
+    code: 'Loot',
+    summary: "A loot interaction signal in the reporting entity's event stream.",
+    readAs: 'The reporting entity interacted with loot at or near this location.',
+    doNotAssume: 'It does not reveal item quality, exact item list, or inventory value.',
+    useFor: 'Loot-density review and route interest points.',
   },
 };
 
 export function getReplayEventHelp(eventName: ReplayIconEventName): ReplayEventHelpEntry {
   return REPLAY_EVENT_HELP[eventName];
+}
+
+function getReplayEventActorSubject(actorLabel: string, actorType: PlayerType): string {
+  return actorType === 'bot' ? actorLabel : `Player ${actorLabel}`;
+}
+
+export function getReplayEventFeedTitle(
+  eventName: ReplayIconEventName,
+  actorLabel: string,
+  actorType: PlayerType,
+): string {
+  const subject = getReplayEventActorSubject(actorLabel, actorType);
+  switch (eventName) {
+    case 'Kill':
+      return `${subject} killed a player`;
+    case 'Killed':
+      return `${subject} got killed by player`;
+    case 'BotKill':
+      return `${subject} killed a bot`;
+    case 'BotKilled':
+      return `${subject} got killed by bot`;
+    case 'KilledByStorm':
+      return `${subject} got killed by storm`;
+    case 'Loot':
+      return `${subject} got loot`;
+  }
+}
+
+export function getReplayEventFeedDetail(
+  eventName: ReplayIconEventName,
+  actorLabel: string,
+  actorType: PlayerType,
+): string {
+  const subject = getReplayEventActorSubject(actorLabel, actorType);
+  switch (eventName) {
+    case 'Kill':
+      return `${subject}'s victim is not identified on this row.`;
+    case 'Killed':
+      return `${subject}'s killer is not identified on this row.`;
+    case 'BotKill':
+      return `The killed bot may have no separate telemetry path.`;
+    case 'BotKilled':
+      return `The killer bot is not identified on this row.`;
+    case 'KilledByStorm':
+      return `This marks ${subject}'s storm-death location.`;
+    case 'Loot':
+      return `This marks a loot interaction, not exact item value.`;
+  }
 }

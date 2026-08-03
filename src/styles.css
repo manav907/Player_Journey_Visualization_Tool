@@ -927,10 +927,10 @@ body {
 
 .event-row {
   display: grid;
-  grid-template-columns: 48px 16px minmax(70px, auto) minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: 48px 22px minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
-  min-height: 36px;
+  min-height: 54px;
   padding: 8px 10px;
   background: #ffffff;
   border: 1px solid #e3e7ee;
@@ -963,10 +963,27 @@ body {
   line-height: 1.35;
 }
 
+.event-help-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .event-help-title {
   display: block;
   font-size: 13px;
   font-weight: 700;
+}
+
+.event-help-code {
+  padding: 2px 6px;
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .event-help-section {
@@ -987,21 +1004,44 @@ body {
   color: #64748b;
   font-variant-numeric: tabular-nums;
   font-size: 12px;
+  padding-top: 2px;
 }
 
-.event-name {
+.event-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.event-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.event-title {
   color: #172033;
   font-size: 12px;
   font-weight: 700;
 }
 
-.event-player {
+.event-code {
+  padding: 1px 6px;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.event-detail {
   min-width: 0;
-  overflow: hidden;
   color: #475569;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .empty-state {
