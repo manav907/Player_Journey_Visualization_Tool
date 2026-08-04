@@ -969,7 +969,7 @@ onBeforeUnmount(() => {
       </section>
 
       <aside class="replay-panel time-panel">
-        <section class="control-block">
+        <section class="control-block timeline-control-block">
           <label class="field-label">Timeline</label>
           <div class="timeline side-timeline">
             <div class="transport">
@@ -981,7 +981,7 @@ onBeforeUnmount(() => {
                 @click="togglePlayback"
               />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
-              <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4, 8, 16]" />
+              <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4, 8, 16]" class="playback-speed-control" />
             </div>
             <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
             <el-slider
