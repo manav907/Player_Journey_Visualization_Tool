@@ -1010,6 +1010,18 @@ onBeforeUnmount(() => {
               </template>
               <div class="scoreboard-table-shell">
                 <table class="scoreboard-tanstack-table">
+                  <colgroup>
+                    <col class="scoreboard-col-check" />
+                    <col class="scoreboard-col-icon" />
+                    <col class="scoreboard-col-name" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-number" />
+                    <col class="scoreboard-col-status" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th class="scoreboard-check-cell" rowspan="2" scope="col">

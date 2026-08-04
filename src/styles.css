@@ -598,16 +598,38 @@ body {
 }
 
 .scoreboard-table-shell {
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid #e3e7ee;
   border-radius: 6px;
 }
 
 .scoreboard-tanstack-table {
-  width: 100%;
+  width: 520px;
+  min-width: 520px;
   border-collapse: collapse;
   table-layout: fixed;
   background: #ffffff;
+}
+
+.scoreboard-col-check {
+  width: 28px;
+}
+
+.scoreboard-col-icon {
+  width: 28px;
+}
+
+.scoreboard-col-name {
+  width: 120px;
+}
+
+.scoreboard-col-number {
+  width: 34px;
+}
+
+.scoreboard-col-status {
+  width: 140px;
 }
 
 .scoreboard-tanstack-table th,
@@ -628,12 +650,10 @@ body {
 }
 
 .scoreboard-check-cell {
-  width: 24px;
   text-align: center;
 }
 
 .scoreboard-icon-cell {
-  width: 26px;
   text-align: center;
 }
 
@@ -644,12 +664,10 @@ body {
 }
 
 .scoreboard-name-cell {
-  width: auto;
   text-align: left;
 }
 
 .scoreboard-status-cell {
-  width: 94px;
   text-align: left;
 }
 
@@ -694,7 +712,6 @@ body {
 }
 
 .scoreboard-number-head {
-  width: 26px;
   padding-top: 0;
   color: #64748b;
   text-align: center;
@@ -757,7 +774,6 @@ body {
 }
 
 .score-value {
-  width: 26px;
   padding-right: 4px;
   padding-left: 4px;
   color: #172033;
