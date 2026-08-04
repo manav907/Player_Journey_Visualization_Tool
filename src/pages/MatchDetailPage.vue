@@ -57,7 +57,7 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
 const selectedReplayEvents = ref<ReplayEventName[]>([...eventFilters]);
-const selectedHeatmapEvents = ref<ReplayEventName[]>(['Loot']);
+const selectedHeatmapEvent = ref<ReplayEventName>('Loot');
 const openDisplaySections = ref(['display-events']);
 const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
@@ -72,10 +72,10 @@ const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
 const selectedEvents = computed<ReplayEventName[]>({
-  get: () => (viewMode.value === 'heatmap' ? selectedHeatmapEvents.value : selectedReplayEvents.value),
+  get: () => (viewMode.value === 'heatmap' ? [selectedHeatmapEvent.value] : selectedReplayEvents.value),
   set: (value) => {
     if (viewMode.value === 'heatmap') {
-      selectedHeatmapEvents.value = value;
+      selectedHeatmapEvent.value = value[0] ?? selectedHeatmapEvent.value;
     } else {
       selectedReplayEvents.value = value;
     }
@@ -1143,20 +1143,33 @@ onBeforeUnmount(() => {
               </div>
 
               <label class="field-label event-types-label">Event Types</label>
-              <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-                <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
+              <el-radio-group v-if="viewMode === 'heatmap'" v-model="selectedHeatmapEvent" class="event-filter-list">
+                <el-radio v-for="eventName in eventFilters" :key="eventName" :value="eventName">
                   <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
                     <template #content>
                       <ReplayEventHelpTooltip :event-name="eventName" />
                     </template>
 
                     <span
-                      class="event-filter-option"
-                      :class="{ 'is-heatmap-event-option': viewMode === 'heatmap' }"
-                      :style="viewMode === 'heatmap' ? getHeatmapEventStyle(eventName) : undefined"
+                      class="event-filter-option is-heatmap-event-option"
+                      :style="getHeatmapEventStyle(eventName)"
                     >
                       <ReplayIcon :event-name="eventName" />
-                      <span v-if="viewMode === 'heatmap'" class="heatmap-heat-swatch" aria-hidden="true"></span>
+                      <span class="heatmap-heat-swatch" aria-hidden="true"></span>
+                      <span>{{ eventName }}</span>
+                    </span>
+                  </el-tooltip>
+                </el-radio>
+              </el-radio-group>
+              <el-checkbox-group v-else v-model="selectedEvents" class="event-filter-list">
+                <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
+                  <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                    <template #content>
+                      <ReplayEventHelpTooltip :event-name="eventName" />
+                    </template>
+
+                    <span class="event-filter-option">
+                      <ReplayIcon :event-name="eventName" />
                       <span>{{ eventName }}</span>
                     </span>
                   </el-tooltip>

@@ -53,7 +53,7 @@ const monthOrder: Record<string, number> = {
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
-const selectedEvents = ref<HeatmapEventName[]>(['Loot']);
+const selectedEvent = ref<HeatmapEventName>('Loot');
 const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
 const heatmapBrightness = ref(500);
@@ -128,12 +128,11 @@ const filteredMatches = computed(() => {
 });
 
 const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
-  const eventSet = new Set<ReplayEventName>(selectedEvents.value);
   const points: ReplayHeatmapPoint[] = [];
 
   for (const match of filteredMatches.value) {
     for (const event of match.events) {
-      if (shouldIncludeHeatmapEvent(event) && eventSet.has(event.event)) {
+      if (shouldIncludeHeatmapEvent(event) && event.event === selectedEvent.value) {
         points.push({ event: event.event, px: event.px, py: event.py, playerId: event.playerId, t: event.t });
       }
     }
@@ -144,9 +143,15 @@ const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
 
 const eventCounts = computed(() => {
   const counts = Object.fromEntries(heatmapEvents.map((event) => [event, 0])) as Record<HeatmapEventName, number>;
-  for (const point of heatmapPoints.value) {
-    counts[point.event] += 1;
+
+  for (const match of filteredMatches.value) {
+    for (const event of match.events) {
+      if (shouldIncludeHeatmapEvent(event)) {
+        counts[event.event] += 1;
+      }
+    }
   }
+
   return counts;
 });
 
@@ -199,7 +204,7 @@ watch(
 
 watch(selectedMap, loadSelectedMapImage, { immediate: true });
 
-watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness, heatmapThreshold], queueRender, { deep: true });
+watch([heatmapPoints, selectedEvent, heatmapSize, heatmapBrightness, heatmapThreshold], queueRender, { deep: true });
 
 function queueRender(): void {
   renderRequestId += 1;
@@ -503,8 +508,8 @@ onBeforeUnmount(() => {
 
         <section class="control-block">
           <label class="field-label">Event Types</label>
-          <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-            <el-checkbox v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
+          <el-radio-group v-model="selectedEvent" class="event-filter-list">
+            <el-radio v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
               <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
                 <template #content>
                   <ReplayEventHelpTooltip :event-name="eventName" />
@@ -517,8 +522,8 @@ onBeforeUnmount(() => {
                   <span class="player-type">{{ eventCounts[eventName] }}</span>
                 </span>
               </el-tooltip>
-            </el-checkbox>
-          </el-checkbox-group>
+            </el-radio>
+          </el-radio-group>
         </section>
 
         <section class="control-block">
