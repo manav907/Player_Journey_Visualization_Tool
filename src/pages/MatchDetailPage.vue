@@ -15,6 +15,7 @@ import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
 import { getReplayHeatmapPoints } from '../lib/replayHeatmap';
 import {
+  compareReplayEvents,
   DEATH_EVENTS,
   getVisibleReplayEvents,
   POSITION_EVENTS,
@@ -73,6 +74,7 @@ const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
+const eventFeedListRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
 
 let animationFrame = 0;
@@ -81,6 +83,9 @@ let lastTick = 0;
 let resizeObserver: ResizeObserver | undefined;
 let pointerStartPoint: { x: number; y: number } | undefined;
 let didDragPointer = false;
+let eventFeedScrollFrame = 0;
+let eventFeedScrollRequestId = 0;
+const eventFeedRowElements = new Map<string, HTMLElement>();
 
 const {
   viewport: mapViewport,
@@ -162,6 +167,7 @@ const isEventTargetHovered = computed(() => {
 });
 
 interface EventFeedEntry {
+  id: string;
   event: ReplayEvent;
   iconEventName: ReplayIconEventName;
   title: string;
@@ -209,28 +215,49 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
     return [];
   }
 
+  const playersById = new Map(match.players.map((player) => [player.id, player]));
+
   return match.events
-    .filter(
-      (event) =>
-        !event.event.endsWith('Position') &&
-        event.t <= currentTime.value &&
-        selectedPlayerSet.value.has(event.playerId) &&
-        selectedEventSet.value.has(event.event),
+    .map((event, index) => ({ event, index }))
+    .filter(({ event }) =>
+      !POSITION_EVENTS.has(event.event) &&
+      selectedPlayerSet.value.has(event.playerId) &&
+      selectedEventSet.value.has(event.event),
     )
-    .sort((a, b) => b.t - a.t)
-    .slice(0, 10)
-    .map((event) => {
+    .sort((left, right) => compareReplayEvents(left.event, right.event) || left.index - right.index)
+    .map(({ event, index }) => {
       const iconEventName = asReplayIconEventName(event.event);
-      const actor = match.players.find((player) => player.id === event.playerId);
+      const actor = playersById.get(event.playerId);
       const actorLabel = actor?.label ?? event.playerId;
       const actorType = actor?.type ?? 'human';
       return {
+        id: getEventFeedEntryId(event, index),
         event,
         iconEventName,
         title: getReplayEventFeedTitle(iconEventName, actorLabel, actorType),
         detail: getReplayEventFeedDetail(iconEventName, actorLabel, actorType),
       };
     });
+});
+
+const currentEventFeedEntryId = computed(() => {
+  const entries = eventFeed.value;
+  let currentEntryId = '';
+  let low = 0;
+  let high = entries.length - 1;
+
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const entry = entries[middle];
+    if (entry.event.t <= currentTime.value) {
+      currentEntryId = entry.id;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+
+  return currentEntryId;
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
@@ -532,6 +559,70 @@ function seekToEvent(event: ReplayEvent): void {
   queueRender();
 }
 
+function getEventFeedEntryId(event: ReplayEvent, index: number): string {
+  return `${event.playerId}:${event.event}:${event.t}:${event.sequence ?? index}`;
+}
+
+function isCurrentEventFeedEntry(entry: EventFeedEntry): boolean {
+  return entry.id === currentEventFeedEntryId.value;
+}
+
+function setEventFeedRowElement(entryId: string, element: unknown): void {
+  const rowElement = element instanceof HTMLElement ? element : getElementFromTemplateRef(element);
+  if (rowElement instanceof HTMLElement) {
+    eventFeedRowElements.set(entryId, rowElement);
+  } else {
+    eventFeedRowElements.delete(entryId);
+  }
+}
+
+function getElementFromTemplateRef(element: unknown): Element | undefined {
+  if (typeof element !== 'object' || element === null || !('$el' in element)) {
+    return undefined;
+  }
+
+  const templateElement = element.$el;
+  return templateElement instanceof Element ? templateElement : undefined;
+}
+
+function queueEventFeedScroll(entryId: string): void {
+  eventFeedScrollRequestId += 1;
+  const requestId = eventFeedScrollRequestId;
+
+  void nextTick(() => {
+    if (requestId !== eventFeedScrollRequestId) {
+      return;
+    }
+
+    cancelAnimationFrame(eventFeedScrollFrame);
+    eventFeedScrollFrame = requestAnimationFrame(() => {
+      if (requestId === eventFeedScrollRequestId) {
+        scrollEventFeedEntryIntoView(entryId);
+      }
+    });
+  });
+}
+
+function scrollEventFeedEntryIntoView(entryId: string): void {
+  const listElement = eventFeedListRef.value;
+  const rowElement = eventFeedRowElements.get(entryId);
+  if (!listElement || !rowElement) {
+    return;
+  }
+
+  const padding = 8;
+  const rowTop = rowElement.offsetTop;
+  const rowBottom = rowTop + rowElement.offsetHeight;
+  const visibleTop = listElement.scrollTop;
+  const visibleBottom = visibleTop + listElement.clientHeight;
+
+  if (rowTop < visibleTop + padding) {
+    listElement.scrollTop = Math.max(0, rowTop - padding);
+  } else if (rowBottom > visibleBottom - padding) {
+    listElement.scrollTop = rowBottom - listElement.clientHeight + padding;
+  }
+}
+
 function isReplayTargetVisible(target: ReplayInteractionTarget): boolean {
   const match = currentMatch.value;
   if (!match || viewMode.value === 'heatmap') {
@@ -718,6 +809,8 @@ watch(
     currentTime.value = 0;
     stopPlayback();
     resetMapViewport();
+    eventFeedRowElements.clear();
+    eventFeedScrollRequestId += 1;
     selectedPlayers.value = match.players.map((player) => player.id);
     loadMapImage(match);
     queueRender();
@@ -759,6 +852,26 @@ watch(
     }
   },
   { deep: true },
+);
+
+watch(
+  currentEventFeedEntryId,
+  (entryId) => {
+    if (entryId && isPlaying.value) {
+      queueEventFeedScroll(entryId);
+    }
+  },
+  { flush: 'post' },
+);
+
+watch(
+  isPlaying,
+  (playing) => {
+    if (playing && currentEventFeedEntryId.value) {
+      queueEventFeedScroll(currentEventFeedEntryId.value);
+    }
+  },
+  { flush: 'post' },
 );
 
 function startPlayback(): void {
@@ -821,6 +934,8 @@ onBeforeUnmount(() => {
   stopPlayback();
   clearPointerState();
   cancelAnimationFrame(renderFrame);
+  cancelAnimationFrame(eventFeedScrollFrame);
+  eventFeedRowElements.clear();
   resizeObserver?.disconnect();
 });
 </script>
@@ -881,11 +996,14 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="control-block event-feed-block">
-          <label class="field-label">Event Feed</label>
-          <div class="event-list">
+          <div class="block-header event-feed-header">
+            <label class="field-label">Event Feed</label>
+            <span class="selected-count">{{ eventFeed.length }} events</span>
+          </div>
+          <div ref="eventFeedListRef" class="event-list">
             <el-tooltip
               v-for="entry in eventFeed"
-              :key="`${entry.event.playerId}-${entry.event.t}-${entry.event.event}`"
+              :key="entry.id"
               placement="left"
               :show-after="180"
               popper-class="event-help-tooltip-popper"
@@ -897,6 +1015,9 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="event-row event-row-button"
+                :class="{ 'is-current': isCurrentEventFeedEntry(entry) }"
+                :aria-current="isCurrentEventFeedEntry(entry) ? 'true' : undefined"
+                :ref="(element) => setEventFeedRowElement(entry.id, element)"
                 @click="seekToEvent(entry.event)"
               >
                 <span class="event-time">{{ formatTime(entry.event.t) }}</span>
@@ -910,7 +1031,7 @@ onBeforeUnmount(() => {
                 </span>
               </button>
             </el-tooltip>
-            <div v-if="eventFeed.length === 0" class="empty-state">No events at this time.</div>
+            <div v-if="eventFeed.length === 0" class="empty-state">No events match the current filters.</div>
           </div>
         </section>
       </aside>

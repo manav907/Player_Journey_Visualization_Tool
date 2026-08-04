@@ -1105,7 +1105,12 @@ body {
   padding-bottom: 0;
 }
 
+.event-feed-header .field-label {
+  margin-bottom: 0;
+}
+
 .event-feed-block .event-list {
+  position: relative;
   min-height: 0;
   overflow: auto;
   align-content: start;
@@ -1137,6 +1142,24 @@ body {
   border-color: #94a3b8;
   background: #f8fafc;
   outline: none;
+}
+
+.event-row-button.is-current,
+.event-row-button.is-current:hover,
+.event-row-button.is-current:focus-visible {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+.event-row-button.is-current .event-time,
+.event-row-button.is-current .event-title {
+  color: #1d4ed8;
+}
+
+.event-row-button.is-current .event-code {
+  color: #1e40af;
+  background: #dbeafe;
 }
 
 .event-help-tooltip-popper {
