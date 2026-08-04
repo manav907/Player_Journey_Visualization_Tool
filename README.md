@@ -63,14 +63,14 @@ npm run dev
 
 Open:
 
-- `http://localhost:5173/matches`
+- `http://localhost:5173/`
 
 Main routes:
 
-- `/matches` - match selection
-- `/matches/:matchId` - replay view
-- `/heatmaps` - event heatmaps
-- `/player-stats` - per-player aggregated stats
+- `/#/matches` - match selection
+- `/#/matches/:matchId` - replay view
+- `/#/heatmap` - event heatmaps
+- `/#/player-stats` - per-player aggregated stats
 
 ## Local Production Preview
 
@@ -88,13 +88,41 @@ npm run preview -- --host 127.0.0.1 --port 4173
 
 Open:
 
-- `http://127.0.0.1:4173/matches`
+- `http://127.0.0.1:4173/`
 
 Important:
 
 - The production output is written to `dist/`.
 - Do not open `dist/index.html` directly with `file://`.
 - The app loads replay data via `fetch('/data/...')`, so it must be served over HTTP.
+
+## Static Hosting Deployment
+
+After building, the app can be hosted as a plain static site.
+
+```bash
+npm run build
+```
+
+Then either:
+
+- upload the built `dist/` folder, or a zip of its contents, to any static hosting service that accepts drag-and-drop static site deployments
+- serve `dist/` locally over HTTP
+
+Example local static hosting command after build:
+
+```bash
+python -m http.server 4173 --directory dist
+```
+
+Then open:
+
+- `http://127.0.0.1:4173/`
+
+Notes:
+
+- The app uses hash routing, so routes like `/#/matches` and `/#/player-stats` do not require SPA rewrite rules.
+- If a host expects the site root rather than a parent folder, upload the contents of `dist/` as the site root.
 
 ## Tests
 
