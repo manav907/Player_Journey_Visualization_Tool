@@ -14,7 +14,7 @@ import { ArrowLeft } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { drawReplayHeatmap, type ReplayHeatmapPoint } from '../lib/replayHeatmap';
-import { type ReplayIconEventName } from '../lib/replayIconStyles';
+import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -53,10 +53,11 @@ const monthOrder: Record<string, number> = {
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
-const selectedEvents = ref<HeatmapEventName[]>([...heatmapEvents]);
+const selectedEvents = ref<HeatmapEventName[]>(['Loot']);
 const selectedDayRange = ref<[number, number]>([0, 0]);
-const heatmapSize = ref(1);
-const heatmapBrightness = ref(100);
+const heatmapSize = ref(28);
+const heatmapBrightness = ref(500);
+const heatmapThreshold = ref(5);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
@@ -198,7 +199,7 @@ watch(
 
 watch(selectedMap, loadSelectedMapImage, { immediate: true });
 
-watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness], queueRender, { deep: true });
+watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness, heatmapThreshold], queueRender, { deep: true });
 
 function queueRender(): void {
   renderRequestId += 1;
@@ -328,6 +329,7 @@ function renderCanvas(): void {
   drawReplayHeatmap(ctx, mapArea, heatmapPoints.value, {
     size: heatmapSize.value,
     brightness: heatmapBrightness.value,
+    threshold: heatmapThreshold.value,
   });
   ctx.restore();
 
@@ -403,6 +405,12 @@ function isBotId(playerId: string): boolean {
 
 function formatDateTooltip(value: number): string {
   return dataDays.value[value]?.label ?? '';
+}
+
+function getHeatmapEventStyle(eventName: HeatmapEventName): Record<string, string> {
+  return {
+    '--heatmap-event-color': getReplayEventColor(eventName),
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -502,8 +510,9 @@ onBeforeUnmount(() => {
                   <ReplayEventHelpTooltip :event-name="eventName" />
                 </template>
 
-                <span class="heatmap-event-option">
+                <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
                   <ReplayIcon :event-name="eventName" />
+                  <span class="heatmap-heat-swatch" aria-hidden="true"></span>
                   <span>{{ eventName }}</span>
                   <span class="player-type">{{ eventCounts[eventName] }}</span>
                 </span>
@@ -517,7 +526,7 @@ onBeforeUnmount(() => {
             <label class="field-label">Size</label>
             <span class="selected-count">{{ heatmapSize }}</span>
           </div>
-          <el-slider v-model="heatmapSize" :min="1" :max="90" :step="1" />
+          <el-slider v-model="heatmapSize" :min="8" :max="180" :step="1" />
         </section>
 
         <section class="control-block">
@@ -525,7 +534,15 @@ onBeforeUnmount(() => {
             <label class="field-label">Brightness</label>
             <span class="selected-count">{{ heatmapBrightness }}%</span>
           </div>
-          <el-slider v-model="heatmapBrightness" :min="1" :max="150" :step="1" />
+          <el-slider v-model="heatmapBrightness" :min="25" :max="500" :step="1" />
+        </section>
+
+        <section class="control-block">
+          <div class="block-header">
+            <label class="field-label">Threshold</label>
+            <span class="selected-count">{{ heatmapThreshold }}%</span>
+          </div>
+          <el-slider v-model="heatmapThreshold" :min="0" :max="85" :step="1" />
         </section>
 
         <section class="control-block match-info-block">

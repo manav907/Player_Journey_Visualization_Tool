@@ -10,7 +10,32 @@ export interface ReplayHeatmapPoint {
   t: number;
 }
 
-const heatmapStampCache = new Map<string, HTMLCanvasElement>();
+interface ReplayHeatmapLayerOptions {
+  size?: number;
+  brightness?: number;
+  threshold?: number;
+  resolution?: number;
+}
+
+interface HeatmapKernel {
+  radius: number;
+  offsets: Array<{ dx: number; dy: number; weight: number }>;
+}
+
+interface HeatmapLayerEntry {
+  cacheKey: string;
+  canvas: HTMLCanvasElement;
+}
+
+interface EventDensityLayer {
+  eventName: ReplayIconEventName;
+  density: Float32Array;
+}
+
+const defaultHeatmapResolution = 512;
+const defaultHeatmapSize = 28;
+const heatmapKernelCache = new Map<number, HeatmapKernel>();
+const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
 
 export function getReplayHeatmapPoints(
   match: ReplayMatch,
@@ -51,94 +76,226 @@ export function drawReplayHeatmap(
   ctx: CanvasRenderingContext2D,
   area: { left: number; top: number; side: number },
   points: ReplayHeatmapPoint[],
-  options: {
-    size?: number;
-    brightness?: number;
-  } = {},
+  options: ReplayHeatmapLayerOptions = {},
 ): void {
   if (!points.length || !Number.isFinite(area.side) || area.side <= 0) {
     return;
   }
 
-  const radius = Math.max(8, area.side * ((options.size ?? 1) / 1000));
-  const alpha = clamp((options.brightness ?? 100) / 100, 0.01, 1.5);
-  if (!Number.isFinite(radius)) {
+  const layer = getReplayHeatmapLayer(points, options);
+  if (!layer) {
     return;
   }
 
-  const diameter = Math.ceil(radius * 2);
-  const stamps = new Map<ReplayIconEventName, HTMLCanvasElement>();
-
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
+  ctx.drawImage(layer, area.left, area.top, area.side, area.side);
+  ctx.restore();
+}
 
-  try {
-    for (const point of points) {
-      const x = area.left + (point.px / 1024) * area.side;
-      const y = area.top + (point.py / 1024) * area.side;
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+function getReplayHeatmapLayer(
+  points: ReplayHeatmapPoint[],
+  options: ReplayHeatmapLayerOptions,
+): HTMLCanvasElement | undefined {
+  const resolution = normalizeResolution(options.resolution);
+  const radius = normalizeRadius(options.size, resolution);
+  const brightness = clamp((options.brightness ?? 500) / 100, 0.1, 5);
+  const threshold = clamp((options.threshold ?? 5) / 100, 0, 0.85);
+  const cacheKey = `${resolution}:${radius}:${brightness.toFixed(3)}:${threshold.toFixed(3)}:${points.length}`;
+  const cachedLayer = heatmapLayerCache.get(points);
+
+  if (cachedLayer?.cacheKey === cacheKey) {
+    return cachedLayer.canvas;
+  }
+
+  const layer = createReplayHeatmapLayer(points, {
+    resolution,
+    radius,
+    brightness,
+    threshold,
+  });
+  heatmapLayerCache.set(points, {
+    cacheKey,
+    canvas: layer,
+  });
+
+  return layer;
+}
+
+function createReplayHeatmapLayer(
+  points: ReplayHeatmapPoint[],
+  options: {
+    resolution: number;
+    radius: number;
+    brightness: number;
+    threshold: number;
+  },
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = options.resolution;
+  canvas.height = options.resolution;
+
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return canvas;
+  }
+
+  const imageData = context.createImageData(options.resolution, options.resolution);
+  const eventDensityLayers: EventDensityLayer[] = [];
+  let maxDensity = 0;
+
+  for (const eventName of REPLAY_EVENT_ICON_NAMES) {
+    const density = createDensityBuffer(points, eventName, options.resolution, options.radius);
+    maxDensity = Math.max(maxDensity, getMaxDensity(density));
+    eventDensityLayers.push({ eventName, density });
+  }
+
+  if (maxDensity <= 0) {
+    return canvas;
+  }
+
+  for (const eventDensityLayer of eventDensityLayers) {
+    colorizeDensityBuffer(imageData.data, eventDensityLayer, maxDensity, options);
+  }
+
+  context.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
+function createDensityBuffer(
+  points: ReplayHeatmapPoint[],
+  eventName: ReplayIconEventName,
+  resolution: number,
+  radius: number,
+): Float32Array {
+  const density = new Float32Array(resolution * resolution);
+  const kernel = getHeatmapKernel(radius);
+
+  for (const point of points) {
+    if (point.event !== eventName) {
+      continue;
+    }
+
+    const centerX = clamp(Math.round((point.px / 1024) * (resolution - 1)), 0, resolution - 1);
+    const centerY = clamp(Math.round((point.py / 1024) * (resolution - 1)), 0, resolution - 1);
+
+    for (const offset of kernel.offsets) {
+      const x = centerX + offset.dx;
+      const y = centerY + offset.dy;
+
+      if (x < 0 || x >= resolution || y < 0 || y >= resolution) {
         continue;
       }
 
-      let stamp = stamps.get(point.event);
-      if (!stamp) {
-        stamp = getHeatmapStamp(point.event, diameter, radius, alpha);
-        stamps.set(point.event, stamp);
+      density[y * resolution + x] += offset.weight;
+    }
+  }
+
+  return density;
+}
+
+function colorizeDensityBuffer(
+  target: Uint8ClampedArray,
+  eventDensityLayer: EventDensityLayer,
+  maxDensity: number,
+  options: {
+    brightness: number;
+    threshold: number;
+  },
+): void {
+  const color = parseHexColor(getReplayEventColor(eventDensityLayer.eventName));
+  const range = Math.max(0.01, 1 - options.threshold);
+
+  for (let index = 0; index < eventDensityLayer.density.length; index += 1) {
+    const normalizedDensity = eventDensityLayer.density[index] / maxDensity;
+    if (normalizedDensity < options.threshold) {
+      continue;
+    }
+
+    const intensity = Math.sqrt(clamp((normalizedDensity - options.threshold) / range, 0, 1));
+    const alpha = clamp(intensity * 1.18 * options.brightness, 0, 1);
+    if (alpha <= 0) {
+      continue;
+    }
+
+    blendPixel(target, index * 4, color, alpha);
+  }
+}
+
+function blendPixel(
+  target: Uint8ClampedArray,
+  offset: number,
+  color: { r: number; g: number; b: number },
+  alpha: number,
+): void {
+  const destinationAlpha = target[offset + 3] / 255;
+  const outputAlpha = alpha + destinationAlpha * (1 - alpha);
+
+  if (outputAlpha <= 0) {
+    return;
+  }
+
+  target[offset] = Math.round((color.r * alpha + target[offset] * destinationAlpha * (1 - alpha)) / outputAlpha);
+  target[offset + 1] = Math.round((color.g * alpha + target[offset + 1] * destinationAlpha * (1 - alpha)) / outputAlpha);
+  target[offset + 2] = Math.round((color.b * alpha + target[offset + 2] * destinationAlpha * (1 - alpha)) / outputAlpha);
+  target[offset + 3] = Math.round(outputAlpha * 255);
+}
+
+function getHeatmapKernel(radius: number): HeatmapKernel {
+  const cachedKernel = heatmapKernelCache.get(radius);
+  if (cachedKernel) {
+    return cachedKernel;
+  }
+
+  const offsets: HeatmapKernel['offsets'] = [];
+  const radiusSquared = radius * radius;
+
+  for (let dy = -radius; dy <= radius; dy += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      const distanceSquared = dx * dx + dy * dy;
+      if (distanceSquared > radiusSquared) {
+        continue;
       }
 
-      ctx.drawImage(stamp, x - diameter / 2, y - diameter / 2);
+      const normalizedDistance = Math.sqrt(distanceSquared) / radius;
+      const weight = Math.exp(-4 * normalizedDistance * normalizedDistance);
+      offsets.push({ dx, dy, weight });
     }
-  } finally {
-    ctx.restore();
   }
+
+  const kernel = { radius, offsets };
+  heatmapKernelCache.set(radius, kernel);
+  return kernel;
 }
 
 function isReplayHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: ReplayIconEventName } {
   return REPLAY_EVENT_ICON_NAMES.includes(event.event as ReplayIconEventName);
 }
 
-function withAlpha(color: string, alpha: number): string {
-  const normalizedAlpha = Math.round(clamp(alpha, 0, 1) * 255)
-    .toString(16)
-    .padStart(2, '0');
-  return `${color}${normalizedAlpha}`;
+function normalizeResolution(value: number | undefined): number {
+  return Math.round(clamp(value ?? defaultHeatmapResolution, 128, 768));
 }
 
-function getHeatmapStamp(
-  eventName: ReplayIconEventName,
-  diameter: number,
-  radius: number,
-  alpha: number,
-): HTMLCanvasElement {
-  const color = getReplayEventColor(eventName);
-  const cacheKey = `${color}:${diameter}:${radius.toFixed(3)}:${alpha.toFixed(3)}`;
-  const cachedStamp = heatmapStampCache.get(cacheKey);
-  if (cachedStamp) {
-    return cachedStamp;
+function normalizeRadius(size: number | undefined, resolution: number): number {
+  return Math.round(clamp(resolution * ((size ?? defaultHeatmapSize) / 1000), 8, resolution / 5));
+}
+
+function getMaxDensity(density: Float32Array): number {
+  let maxDensity = 0;
+  for (const value of density) {
+    maxDensity = Math.max(maxDensity, value);
   }
 
-  const stamp = document.createElement('canvas');
-  stamp.width = diameter;
-  stamp.height = diameter;
+  return maxDensity;
+}
 
-  const stampContext = stamp.getContext('2d');
-  if (!stampContext) {
-    return stamp;
-  }
-
-  const center = diameter / 2;
-  const gradient = stampContext.createRadialGradient(center, center, 0, center, center, radius);
-  gradient.addColorStop(0, withAlpha(color, 0.8 * alpha));
-  gradient.addColorStop(0.45, withAlpha(color, 0.34 * alpha));
-  gradient.addColorStop(1, `${color}00`);
-
-  stampContext.fillStyle = gradient;
-  stampContext.beginPath();
-  stampContext.arc(center, center, radius, 0, Math.PI * 2);
-  stampContext.fill();
-
-  heatmapStampCache.set(cacheKey, stamp);
-  return stamp;
+function parseHexColor(color: string): { r: number; g: number; b: number } {
+  const normalized = color.replace('#', '');
+  return {
+    r: Number.parseInt(normalized.slice(0, 2), 16),
+    g: Number.parseInt(normalized.slice(2, 4), 16),
+    b: Number.parseInt(normalized.slice(4, 6), 16),
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {

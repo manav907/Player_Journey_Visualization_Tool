@@ -43,6 +43,7 @@ export interface ReplayDrawOptions {
   heatmapPoints?: ReplayHeatmapPoint[];
   heatmapSize?: number;
   heatmapBrightness?: number;
+  heatmapThreshold?: number;
 }
 
 export interface ReplayEntityStats {
@@ -125,6 +126,7 @@ export function drawReplay(options: ReplayDrawOptions): void {
     drawReplayHeatmap(ctx, mapArea, options.heatmapPoints ?? [], {
       size: options.heatmapSize,
       brightness: options.heatmapBrightness,
+      threshold: options.heatmapThreshold,
     });
   } else {
     if (options.showTrails) {

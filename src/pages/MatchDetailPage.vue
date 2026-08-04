@@ -30,7 +30,7 @@ import {
   type ReplayEntityStats,
   type ReplayInteractionTarget,
 } from '../lib/replayRenderer';
-import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
+import { REPLAY_EVENT_ICON_NAMES, getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -56,7 +56,8 @@ const route = useRoute();
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
-const selectedEvents = ref<ReplayEventName[]>([...eventFilters]);
+const selectedReplayEvents = ref<ReplayEventName[]>([...eventFilters]);
+const selectedHeatmapEvents = ref<ReplayEventName[]>(['Loot']);
 const openDisplaySections = ref(['display-events']);
 const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
@@ -70,8 +71,19 @@ const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
-const heatmapSize = ref(1);
-const heatmapBrightness = ref(50);
+const selectedEvents = computed<ReplayEventName[]>({
+  get: () => (viewMode.value === 'heatmap' ? selectedHeatmapEvents.value : selectedReplayEvents.value),
+  set: (value) => {
+    if (viewMode.value === 'heatmap') {
+      selectedHeatmapEvents.value = value;
+    } else {
+      selectedReplayEvents.value = value;
+    }
+  },
+});
+const heatmapSize = ref(28);
+const heatmapBrightness = ref(500);
+const heatmapThreshold = ref(5);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
@@ -406,6 +418,7 @@ function renderCanvas(): void {
     heatmapPoints: heatmapPoints.value,
     heatmapSize: heatmapSize.value,
     heatmapBrightness: heatmapBrightness.value,
+    heatmapThreshold: heatmapThreshold.value,
   });
 }
 
@@ -537,6 +550,12 @@ function compareEntityStats(a: ReplayEntityStats, b: ReplayEntityStats): number 
 
 function asReplayIconEventName(eventName: ReplayEventName): ReplayIconEventName {
   return eventName as ReplayIconEventName;
+}
+
+function getHeatmapEventStyle(eventName: ReplayIconEventName): Record<string, string> {
+  return {
+    '--heatmap-event-color': getReplayEventColor(eventName),
+  };
 }
 
 function entityStatusClass(status: ReplayEntityStatus): string {
@@ -842,6 +861,7 @@ watch(
     viewMode,
     heatmapSize,
     heatmapBrightness,
+    heatmapThreshold,
   ],
   () => {
     if (hoveredReplayTarget.value && !isReplayTargetVisible(hoveredReplayTarget.value)) {
@@ -1085,14 +1105,21 @@ onBeforeUnmount(() => {
                 <span>Size</span>
                 <span class="selected-count">{{ heatmapSize }}</span>
               </div>
-              <el-slider v-model="heatmapSize" :min="1" :max="90" :step="1" />
+              <el-slider v-model="heatmapSize" :min="8" :max="180" :step="1" />
             </div>
             <div class="point-limit-row">
               <div class="block-header">
                 <span>Brightness</span>
                 <span class="selected-count">{{ heatmapBrightness }}%</span>
               </div>
-              <el-slider v-model="heatmapBrightness" :min="1" :max="150" :step="1" />
+              <el-slider v-model="heatmapBrightness" :min="25" :max="500" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Threshold</span>
+                <span class="selected-count">{{ heatmapThreshold }}%</span>
+              </div>
+              <el-slider v-model="heatmapThreshold" :min="0" :max="85" :step="1" />
             </div>
           </div>
         </section>
@@ -1123,8 +1150,13 @@ onBeforeUnmount(() => {
                       <ReplayEventHelpTooltip :event-name="eventName" />
                     </template>
 
-                    <span class="event-filter-option">
+                    <span
+                      class="event-filter-option"
+                      :class="{ 'is-heatmap-event-option': viewMode === 'heatmap' }"
+                      :style="viewMode === 'heatmap' ? getHeatmapEventStyle(eventName) : undefined"
+                    >
                       <ReplayIcon :event-name="eventName" />
+                      <span v-if="viewMode === 'heatmap'" class="heatmap-heat-swatch" aria-hidden="true"></span>
                       <span>{{ eventName }}</span>
                     </span>
                   </el-tooltip>

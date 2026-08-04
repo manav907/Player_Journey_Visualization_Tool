@@ -1025,7 +1025,27 @@ body {
   min-width: 0;
 }
 
-.event-filter-option > span:last-child {
+.event-filter-option.is-heatmap-event-option {
+  grid-template-columns: 16px 18px minmax(0, 1fr);
+}
+
+.heatmap-heat-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background:
+    radial-gradient(
+      circle,
+      var(--heatmap-event-color, #64748b) 0%,
+      color-mix(in srgb, var(--heatmap-event-color, #64748b) 55%, transparent) 48%,
+      transparent 74%
+    );
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--heatmap-event-color, #64748b) 55%, #ffffff);
+}
+
+.event-filter-option > span:last-child,
+.event-filter-option.is-heatmap-event-option > span:nth-child(3) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1211,7 +1231,7 @@ body {
 
 .heatmap-event-option {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;
