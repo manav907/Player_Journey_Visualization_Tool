@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, Search } from '@element-plus/icons-vue';
+import { DataAnalysis, Search, Tickets, User } from '@element-plus/icons-vue';
 import { createColumnHelper, getCoreRowModel, getSortedRowModel, useVueTable } from '@tanstack/vue-table';
 import { ElTag } from 'element-plus';
 import DatasetBrowserShell from '../components/DatasetBrowserShell.vue';
@@ -50,7 +50,7 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
 const selectedMatchId = ref('');
-const selectedPlayerType = ref<PlayerTypeFilter>('human');
+const selectedPlayerType = ref<PlayerTypeFilter>('all');
 const pendingPlayerTypeEventData = ref<TraceData | undefined>(undefined);
 
 const mapOptions = computed(() => {
@@ -540,6 +540,31 @@ async function navigateToMatches(event?: MouseEvent): Promise<void> {
   }
 }
 
+function keepPlayerStatsVisible(event?: MouseEvent): void {
+  if (event) {
+    logDevClick('player-stats.open-player-stats', event);
+  }
+}
+
+async function openHeatmap(event?: MouseEvent): Promise<void> {
+  if (event) {
+    logDevClick('player-stats.open-heatmap', event);
+  }
+
+  const trace = beginDevUiTrace('player-stats.open-heatmap');
+
+  try {
+    trace?.step('before router.push');
+    await router.push({ name: 'event-heatmap' });
+    trace?.step('after router.push');
+    await flushTraceToPaint(trace);
+    trace?.end();
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
 onMounted(() => {
   loadDataset();
 });
@@ -554,36 +579,31 @@ onMounted(() => {
     :error="error"
   >
     <template #actions>
-      <el-button :icon="ArrowLeft" @click="navigateToMatches($event)">Matches</el-button>
+      <div class="browser-nav-links" aria-label="Primary views">
+        <el-button :icon="Tickets" @click="navigateToMatches($event)">Match Selection</el-button>
+        <el-button :icon="User" type="primary" aria-current="page" @click="keepPlayerStatsVisible($event)">
+          Player Stats
+        </el-button>
+        <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
+      </div>
     </template>
 
     <template #controls>
-      <section class="stats-controls">
+      <section class="browser-controls stats-controls">
         <el-select
           :model-value="selectedMap"
           clearable
           placeholder="All maps"
-          class="stats-filter"
+          class="browser-map-filter stats-filter"
           @update:model-value="handleMapChange"
         >
           <el-option label="All maps" value="" />
           <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
         </el-select>
 
-        <el-select
-          :model-value="selectedMatchId"
-          filterable
-          clearable
-          placeholder="All matches"
-          class="stats-match-filter"
-          @update:model-value="handleMatchChange"
-        >
-          <el-option label="All matches" value="" />
-          <el-option v-for="option in matchOptions" :key="option.value" :label="option.label" :value="option.value" />
-        </el-select>
-
         <el-radio-group
           :model-value="selectedPlayerType"
+          class="browser-entity-filter"
           @click.capture="handlePlayerTypeClick"
           @update:model-value="handlePlayerTypeChange"
         >
@@ -597,10 +617,22 @@ onMounted(() => {
           :prefix-icon="Search"
           clearable
           placeholder="Search player, match, or map"
-          class="stats-search"
+          class="browser-search stats-search"
           @clear="handleSearchClear"
           @keyup.enter="applySearch"
         />
+
+        <el-select
+          :model-value="selectedMatchId"
+          filterable
+          clearable
+          placeholder="All matches"
+          class="browser-match-filter stats-match-filter"
+          @update:model-value="handleMatchChange"
+        >
+          <el-option label="All matches" value="" />
+          <el-option v-for="option in matchOptions" :key="option.value" :label="option.label" :value="option.value" />
+        </el-select>
       </section>
     </template>
 

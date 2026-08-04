@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { DataAnalysis, Search, User } from '@element-plus/icons-vue';
+import { DataAnalysis, Search, Tickets, User } from '@element-plus/icons-vue';
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -457,6 +457,12 @@ async function openPlayerStats(event?: MouseEvent): Promise<void> {
   }
 }
 
+function keepMatchSelectionVisible(event?: MouseEvent): void {
+  if (event) {
+    logDevClick('match-selection.open-matches', event);
+  }
+}
+
 onMounted(() => {
   loadDataset();
 });
@@ -475,17 +481,22 @@ onMounted(() => {
     :error="error"
   >
     <template #actions>
-      <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
-      <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
+      <div class="browser-nav-links" aria-label="Primary views">
+        <el-button :icon="Tickets" type="primary" aria-current="page" @click="keepMatchSelectionVisible($event)">
+          Match Selection
+        </el-button>
+        <el-button :icon="User" @click="openPlayerStats($event)">Player Stats</el-button>
+        <el-button :icon="DataAnalysis" @click="openHeatmap($event)">Heatmap</el-button>
+      </div>
     </template>
 
     <template #controls>
-      <section class="match-controls">
+      <section class="browser-controls match-controls">
         <el-select
           :model-value="selectedMap"
           clearable
           placeholder="All maps"
-          class="match-filter"
+          class="browser-map-filter match-filter"
           @update:model-value="handleMapChange"
         >
           <el-option label="All maps" value="" />
@@ -494,6 +505,7 @@ onMounted(() => {
 
         <el-radio-group
           :model-value="selectedPlayerType"
+          class="browser-entity-filter"
           @click.capture="handlePlayerTypeClick"
           @update:model-value="handlePlayerTypeChange"
         >
@@ -507,7 +519,7 @@ onMounted(() => {
           :prefix-icon="Search"
           clearable
           placeholder="Search match ID, referenced file, or area"
-          class="match-search"
+          class="browser-search match-search"
           @clear="handleSearchClear"
           @keyup.enter="applySearch"
         />
