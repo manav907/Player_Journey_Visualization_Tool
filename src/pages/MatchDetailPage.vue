@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowLeft, CloseBold, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
@@ -24,7 +24,7 @@ import {
 import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
-import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
+import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch, ReplayPlayer } from '../types/replay';
 
 const mapSources: Record<MapId, string> = {
   AmbroseValley: new URL('../assets/minimaps/AmbroseValley_Minimap.png', import.meta.url).href,
@@ -158,13 +158,21 @@ interface EventFeedEntry {
   detail: string;
 }
 
+interface EntityRow {
+  player: ReplayPlayer;
+  stats: ReplayEntityStats;
+  status: ReplayEntityStatus;
+  statusLabel: string;
+  deathIconEventName?: ReplayIconEventName;
+}
+
 const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   const match = currentMatch.value;
   if (!match) {
     return {};
   }
 
-  const stats = Object.fromEntries(match.players.map((player) => [player.id, { kills: 0, loot: 0 }])) as Record<
+  const stats = Object.fromEntries(match.players.map((player) => [player.id, { kills: 0, deaths: 0, loot: 0 }])) as Record<
     string,
     ReplayEntityStats
   >;
@@ -181,6 +189,8 @@ const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
 
     if (event.event === 'Kill' || event.event === 'BotKill') {
       item.kills += 1;
+    } else if (DEATH_EVENTS.has(event.event)) {
+      item.deaths += 1;
     } else if (event.event === 'Loot') {
       item.loot += 1;
     }
@@ -258,17 +268,19 @@ const heatmapPoints = computed(() => {
     selectedEvents: selectedEventSet.value,
   });
 });
-const entityRows = computed(() =>
-  visiblePlayers.value.map((player) => {
-    const state = entityStates.value[player.id];
-    return {
-      player,
-      stats: statsFor(player.id),
-      status: state?.status ?? 'not-yet-seen',
-      statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
-      deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
-    };
-  }),
+const entityRows = computed<EntityRow[]>(() =>
+  visiblePlayers.value
+    .map((player) => {
+      const state = entityStates.value[player.id];
+      return {
+        player,
+        stats: statsFor(player.id),
+        status: state?.status ?? 'not-yet-seen',
+        statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
+        deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
+      };
+    })
+    .sort(compareEntityRows),
 );
 
 watchEffect(() => {
@@ -351,6 +363,10 @@ function selectAllPlayers(): void {
   selectedPlayers.value = visiblePlayers.value.map((player) => player.id);
 }
 
+function clearSelectedPlayers(): void {
+  selectedPlayers.value = [];
+}
+
 function formatTime(value: number): string {
   const totalSeconds = Math.floor(value / 1000);
   const minutes = Math.floor(totalSeconds / 60)
@@ -377,7 +393,16 @@ function formatPreciseDuration(value: number): string {
 }
 
 function statsFor(playerId: string): ReplayEntityStats {
-  return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
+  return entityStats.value[playerId] ?? { kills: 0, deaths: 0, loot: 0 };
+}
+
+function compareEntityRows(a: EntityRow, b: EntityRow): number {
+  return (
+    b.stats.kills - a.stats.kills ||
+    b.stats.deaths - a.stats.deaths ||
+    b.stats.loot - a.stats.loot ||
+    a.player.label.localeCompare(b.player.label)
+  );
 }
 
 function asReplayIconEventName(eventName: ReplayEventName): ReplayIconEventName {
@@ -881,11 +906,14 @@ onBeforeUnmount(() => {
           <el-collapse v-model="openPlayerSections" class="side-collapse">
             <el-collapse-item name="players">
               <template #title>
-                <span class="collapse-title">Entities</span>
+                <span class="collapse-title">Entities Scoreboard</span>
               </template>
               <div class="block-header">
                 <span class="selected-count">{{ activePlayers }} selected</span>
-                <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
+                <span class="selection-actions">
+                  <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
+                  <el-button size="small" :icon="CloseBold" @click="clearSelectedPlayers">None</el-button>
+                </span>
               </div>
               <el-checkbox-group v-model="selectedPlayers" class="player-list">
                 <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
@@ -905,6 +933,7 @@ onBeforeUnmount(() => {
                     </span>
                     <span class="entity-counts">
                       <span>Kills {{ row.stats.kills }}</span>
+                      <span>Deaths {{ row.stats.deaths }}</span>
                       <span>Loot {{ row.stats.loot }}</span>
                     </span>
                   </span>

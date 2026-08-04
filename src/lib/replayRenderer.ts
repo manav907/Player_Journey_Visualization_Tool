@@ -47,6 +47,7 @@ export interface ReplayDrawOptions {
 
 export interface ReplayEntityStats {
   kills: number;
+  deaths: number;
   loot: number;
 }
 
@@ -382,7 +383,7 @@ function drawHoverTooltip(
     drawTooltip(ctx, point.x, point.y, [
       String(options.hoveredEvent.event),
       player?.label ?? options.hoveredEvent.playerId,
-      `Kills ${stats.kills} | Loot ${stats.loot}`,
+      `Kills ${stats.kills} | Deaths ${stats.deaths} | Loot ${stats.loot}`,
     ]);
     return;
   }
@@ -411,7 +412,7 @@ function drawHoverTooltip(
   drawTooltip(ctx, point.x, point.y, [
     player.label,
     getReplayEntityStatusLabel(entityState.status),
-    `Kills ${stats.kills} | Loot ${stats.loot}`,
+    `Kills ${stats.kills} | Deaths ${stats.deaths} | Loot ${stats.loot}`,
   ]);
 }
 
@@ -473,7 +474,7 @@ function drawTooltip(
 }
 
 function getEntityStats(options: ReplayDrawOptions, playerId: string): ReplayEntityStats {
-  return options.entityStats?.[playerId] ?? { kills: 0, loot: 0 };
+  return options.entityStats?.[playerId] ?? { kills: 0, deaths: 0, loot: 0 };
 }
 
 function toStagePoint(

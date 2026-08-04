@@ -571,6 +571,11 @@ body {
   line-height: 1.2;
 }
 
+.selection-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .event-types-label {
   margin-bottom: 10px;
 }
