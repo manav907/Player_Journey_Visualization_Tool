@@ -411,14 +411,13 @@ body {
 
 .match-workspace {
   display: grid;
-  grid-template-columns:
-    minmax(420px, min(calc(100vh - 16px), calc(100vw - 580px)))
-    minmax(280px, 1fr)
-    minmax(300px, 1fr);
-  grid-template-areas: "map time meta";
-  height: 100vh;
-  min-height: 0;
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "map map"
+    "time meta";
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
   background: #e3e7ee;
 }
 
@@ -454,10 +453,13 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
+  border-top: 1px solid #d7dde6;
+  border-left: 0;
 }
 
 .meta-panel {
   grid-area: meta;
+  border-top: 1px solid #d7dde6;
 }
 
 .match-side-header {
@@ -1271,7 +1273,7 @@ body {
   min-height: 100vh;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1749px) {
   .match-detail-page,
   .heatmap-page {
     height: auto;
@@ -1283,29 +1285,13 @@ body {
     height: auto;
     min-height: 100vh;
   }
-
-  .match-workspace {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "map"
-      "time"
-      "meta";
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-
-  .replay-panel {
-    border: 0;
-    border-bottom: 1px solid #d7dde6;
-  }
-
   .heatmap-panel {
     border: 0;
     border-top: 1px solid #d7dde6;
   }
 
-  .time-panel {
+  .time-panel,
+  .meta-panel {
     height: min(560px, calc(100vh - 16px));
   }
 
@@ -1335,19 +1321,42 @@ body {
   }
 }
 
-@media (min-width: 1101px) and (max-width: 1500px) {
+@media (min-width: 1750px) {
   .match-workspace {
-    grid-template-columns: minmax(420px, min(calc(100vh - 16px), calc(100vw - 360px))) minmax(320px, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "map time"
-      "map meta";
+    grid-template-columns:
+      minmax(420px, min(calc(100vh - 16px), calc(100vw - 580px)))
+      minmax(280px, 1fr)
+      minmax(300px, 1fr);
+    grid-template-areas: "map time meta";
+    height: 100vh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .time-panel,
+  .meta-panel {
+    height: auto;
+    border-top: 0;
+    border-left: 1px solid #d7dde6;
   }
 }
 
 @media (max-width: 720px) {
+  .match-workspace {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "map"
+      "time"
+      "meta";
+  }
+
   .stage-column {
     padding: 8px;
+  }
+
+  .meta-panel {
+    height: auto;
+    border-left: 0;
   }
 
   .dataset-browser {
