@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, CloseBold, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowLeft, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
@@ -39,10 +39,7 @@ const viewModeOptions = [
   { label: 'Replay', value: 'replay' },
   { label: 'Heatmap', value: 'heatmap' },
 ] as const;
-const scoreSortOptions = [
-  { label: 'Live', value: 'live' },
-  { label: 'Final', value: 'final' },
-] as const;
+type ScoreSortMode = 'live' | 'final';
 
 const route = useRoute();
 const router = useRouter();
@@ -62,7 +59,7 @@ const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
-const scoreSortMode = ref<(typeof scoreSortOptions)[number]['value']>('live');
+const scoreSortMode = ref<ScoreSortMode>('live');
 const heatmapSize = ref(1);
 const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
@@ -230,6 +227,12 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
+const allVisiblePlayersSelected = computed(
+  () => visiblePlayers.value.length > 0 && selectedPlayerSet.value.size === visiblePlayers.value.length,
+);
+const someVisiblePlayersSelected = computed(
+  () => selectedPlayerSet.value.size > 0 && selectedPlayerSet.value.size < visiblePlayers.value.length,
+);
 const entityStates = computed(() => {
   const match = currentMatch.value;
   if (!match) {
@@ -347,12 +350,12 @@ function resetPlayback(): void {
   queueRender();
 }
 
-function selectAllPlayers(): void {
-  selectedPlayers.value = visiblePlayers.value.map((player) => player.id);
+function setAllVisiblePlayers(value: string | number | boolean): void {
+  selectedPlayers.value = value ? visiblePlayers.value.map((player) => player.id) : [];
 }
 
-function clearSelectedPlayers(): void {
-  selectedPlayers.value = [];
+function setScoreSortMode(mode: ScoreSortMode): void {
+  scoreSortMode.value = mode;
 }
 
 function formatTime(value: number): string {
@@ -928,37 +931,57 @@ onBeforeUnmount(() => {
               <template #title>
                 <span class="collapse-title">Entities Scoreboard</span>
               </template>
-              <div class="block-header">
-                <span class="selected-count">{{ activePlayers }} selected</span>
-                <span class="selection-actions">
-                  <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
-                  <el-button size="small" :icon="CloseBold" @click="clearSelectedPlayers">None</el-button>
-                </span>
-              </div>
-              <div class="scoreboard-sort-row">
-                <span class="selected-count">Sort score</span>
-                <el-segmented v-model="scoreSortMode" :options="scoreSortOptions" class="score-sort-control" />
-              </div>
-              <el-checkbox-group v-model="selectedPlayers" class="player-list">
-                <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
-                  <span class="player-option">
-                    <ReplayIcon
-                      v-if="row.deathIconEventName"
-                      :event-name="row.deathIconEventName"
-                    />
-                    <ReplayIcon
-                      v-else
-                      :player-type="row.player.type"
-                      :color="row.player.color"
-                    />
-                    <span class="entity-label">{{ row.player.label }}</span>
-                    <span
-                      class="entity-score-group"
-                      :class="{ 'is-sort-active': scoreSortMode === 'live' }"
-                      aria-label="Live score"
-                    >
-                      <span class="entity-score-label">Live</span>
-                      <span class="entity-counts">
+              <div class="scoreboard-table">
+                <div class="scoreboard-header">
+                  <el-checkbox
+                    class="scoreboard-header-checkbox"
+                    :model-value="allVisiblePlayersSelected"
+                    :indeterminate="someVisiblePlayersSelected"
+                    :disabled="visiblePlayers.length === 0"
+                    aria-label="Select all entities"
+                    @change="setAllVisiblePlayers"
+                  />
+                  <span class="scoreboard-header-icon" aria-hidden="true"></span>
+                  <span class="scoreboard-header-cell">Name</span>
+                  <button
+                    type="button"
+                    class="scoreboard-sort-button"
+                    :class="{ 'is-sort-active': scoreSortMode === 'live' }"
+                    @click="setScoreSortMode('live')"
+                  >
+                    <span>Live</span>
+                    <span>K D L</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="scoreboard-sort-button"
+                    :class="{ 'is-sort-active': scoreSortMode === 'final' }"
+                    @click="setScoreSortMode('final')"
+                  >
+                    <span>Final</span>
+                    <span>K D L</span>
+                  </button>
+                  <span class="scoreboard-header-cell">Activity Status</span>
+                </div>
+
+                <el-checkbox-group v-model="selectedPlayers" class="player-list scoreboard-body">
+                  <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
+                    <span class="player-option">
+                      <ReplayIcon
+                        v-if="row.deathIconEventName"
+                        :event-name="row.deathIconEventName"
+                      />
+                      <ReplayIcon
+                        v-else
+                        :player-type="row.player.type"
+                        :color="row.player.color"
+                      />
+                      <span class="entity-label">{{ row.player.label }}</span>
+                      <span
+                        class="entity-score-group"
+                        :class="{ 'is-sort-active': scoreSortMode === 'live' }"
+                        aria-label="Live score"
+                      >
                         <span class="entity-stat">
                           <span class="entity-stat-label">K</span>
                           <strong>{{ row.liveStats.kills }}</strong>
@@ -972,14 +995,11 @@ onBeforeUnmount(() => {
                           <strong>{{ row.liveStats.loot }}</strong>
                         </span>
                       </span>
-                    </span>
-                    <span
-                      class="entity-score-group"
-                      :class="{ 'is-sort-active': scoreSortMode === 'final' }"
-                      aria-label="Final score"
-                    >
-                      <span class="entity-score-label">Final</span>
-                      <span class="entity-counts">
+                      <span
+                        class="entity-score-group"
+                        :class="{ 'is-sort-active': scoreSortMode === 'final' }"
+                        aria-label="Final score"
+                      >
                         <span class="entity-stat">
                           <span class="entity-stat-label">K</span>
                           <strong>{{ row.finalStats.kills }}</strong>
@@ -993,11 +1013,11 @@ onBeforeUnmount(() => {
                           <strong>{{ row.finalStats.loot }}</strong>
                         </span>
                       </span>
+                      <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
                     </span>
-                    <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
-                  </span>
-                </el-checkbox>
-              </el-checkbox-group>
+                  </el-checkbox>
+                </el-checkbox-group>
+              </div>
             </el-collapse-item>
           </el-collapse>
         </section>
