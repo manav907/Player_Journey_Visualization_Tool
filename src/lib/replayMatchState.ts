@@ -24,10 +24,9 @@ export function getReplayEntityState(
   match: ReplayMatch,
   playerId: string,
   currentTime: number,
-  options: { deathMarkerDurationMs?: number } = {},
+  options: { deathMarkerWindowStartTime?: number; keepDeathMarkersVisible?: boolean } = {},
 ): ReplayEntityState {
   const playerEvents = match.events.filter((event) => event.playerId === playerId).sort(compareReplayEvents);
-  const deathMarkerDurationMs = Math.max(0, Math.floor(options.deathMarkerDurationMs ?? 0));
   const eventsUntilTime = playerEvents.filter((event) => event.t <= currentTime);
   const hasFutureEvent = playerEvents.some((event) => event.t > currentTime);
 
@@ -58,7 +57,9 @@ export function getReplayEntityState(
   }
 
   if (deathEvent) {
-    const showDeathMarker = currentTime <= deathEvent.t + deathMarkerDurationMs;
+    const showDeathMarker = options.keepDeathMarkersVisible
+      ? true
+      : deathEvent.t >= (options.deathMarkerWindowStartTime ?? Number.NEGATIVE_INFINITY);
     return {
       status: getStatusFromDeathEvent(deathEvent.event),
       lastEvent,
@@ -87,11 +88,64 @@ export function getReplayEntityState(
 export function getReplayEntityStateMap(
   match: ReplayMatch,
   currentTime: number,
-  options: { deathMarkerDurationMs?: number } = {},
+  options: { deathMarkerWindowStartTime?: number; keepDeathMarkersVisible?: boolean } = {},
 ): ReplayEntityStateMap {
   return Object.fromEntries(
     match.players.map((player) => [player.id, getReplayEntityState(match, player.id, currentTime, options)]),
   );
+}
+
+export function getReplayProgressWindowStartTime(
+  match: ReplayMatch,
+  currentTime: number,
+  pointLimit: number,
+): number {
+  const normalizedLimit = Math.max(0, Math.floor(pointLimit));
+  if (normalizedLimit <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const visibleTimes = [...new Set(
+    match.events
+      .filter((event) => event.t <= currentTime)
+      .sort(compareReplayEvents)
+      .map((event) => event.t),
+  )];
+
+  if (visibleTimes.length === 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return visibleTimes[Math.max(0, visibleTimes.length - normalizedLimit)];
+}
+
+export function getVisibleReplayEvents(
+  match: ReplayMatch,
+  currentTime: number,
+  pointLimit: number,
+  selectedPlayerIds: Set<string>,
+  selectedEvents: Set<ReplayEventName>,
+  entityStates: ReplayEntityStateMap,
+): ReplayEvent[] {
+  const windowStartTime = getReplayProgressWindowStartTime(match, currentTime, pointLimit);
+
+  return match.events.filter((event) => {
+    if (
+      POSITION_EVENTS.has(event.event) ||
+      event.t > currentTime ||
+      !selectedPlayerIds.has(event.playerId) ||
+      !selectedEvents.has(event.event)
+    ) {
+      return false;
+    }
+
+    if (DEATH_EVENTS.has(event.event)) {
+      const entityState = entityStates[event.playerId];
+      return Boolean(entityState?.deathEvent === event && entityState.showDeathMarker);
+    }
+
+    return event.t >= windowStartTime;
+  });
 }
 
 export function getPlayerPositions(

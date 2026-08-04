@@ -11,6 +11,8 @@ import { drawReplayHeatmap, type ReplayHeatmapPoint } from './replayHeatmap';
 import {
   compareReplayEvents,
   DEATH_EVENTS,
+  getReplayProgressWindowStartTime,
+  getVisibleReplayEvents,
   getPlayerPositions,
   POSITION_EVENTS,
   getReplayEntityStateMap,
@@ -192,6 +194,12 @@ function drawTrails(
   viewport: ReplayViewport,
 ): void {
   const entityStates = getEntityStates(options);
+  const pointLimit = getPointLimit(options.pointLimit);
+  const replayWindowStartTime = getReplayProgressWindowStartTime(options.match, options.currentTime, pointLimit);
+
+  if (pointLimit <= 1 || !Number.isFinite(replayWindowStartTime)) {
+    return;
+  }
 
   for (const player of options.match.players) {
     const entityState = entityStates[player.id];
@@ -199,14 +207,13 @@ function drawTrails(
       continue;
     }
 
-    const pointLimit = getPointLimit(options.pointLimit);
-    if (pointLimit <= 1) {
-      continue;
-    }
-
-    const trail = limitEvents(
-      getPlayerPositions(options.match.events, player.id, options.currentTime, { stopAtDeath: true }),
-      pointLimit,
+    const trail = getPlayerPositions(
+      options.match.events,
+      player.id,
+      options.currentTime,
+      { stopAtDeath: true },
+    ).filter(
+      (event) => event.t >= replayWindowStartTime,
     );
     if (trail.length < 2) {
       continue;
@@ -515,67 +522,15 @@ function getPointLimit(limit: number | undefined): number {
   return Math.max(0, Math.floor(limit));
 }
 
-function getTrailStartByPlayer(options: ReplayMarkerQueryOptions): Map<string, ReplayEvent> {
-  const trailStartByPlayer = new Map<string, ReplayEvent>();
-  const pointLimit = getPointLimit(options.pointLimit);
-  if (pointLimit <= 0) {
-    return trailStartByPlayer;
-  }
-
-  for (const player of options.match.players) {
-    if (!options.selectedPlayerIds.has(player.id)) {
-      continue;
-    }
-
-    const trail = limitEvents(
-      getPlayerPositions(options.match.events, player.id, options.currentTime, { stopAtDeath: true }),
-      pointLimit,
-    );
-    if (trail.length) {
-      trailStartByPlayer.set(player.id, trail[0]);
-    }
-  }
-
-  return trailStartByPlayer;
-}
-
 function getVisibleMarkerEvents(options: ReplayMarkerQueryOptions): ReplayEvent[] {
-  const entityStates = options.entityStates ?? getReplayEntityStateMap(options.match, options.currentTime);
-  const playersById = new Map(options.match.players.map((player) => [player.id, player]));
-  const trailStartByPlayer = getTrailStartByPlayer(options);
-  const pointLimit = getPointLimit(options.pointLimit);
-
-  return options.match.events.filter((event) => {
-    const player = playersById.get(event.playerId);
-    if (!player) {
-      return false;
-    }
-
-    return (
-      !POSITION_EVENTS.has(event.event) &&
-      !DEATH_EVENTS.has(event.event) &&
-      event.t <= options.currentTime &&
-      options.selectedPlayerIds.has(event.playerId) &&
-      options.selectedEvents.has(event.event) &&
-      isVisibleEventMarker(event, trailStartByPlayer.get(event.playerId), pointLimit)
-    );
-  });
-}
-
-function isInsideTrailWindow(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
-  if (limit <= 0) {
-    return false;
-  }
-
-  if (!Number.isFinite(limit)) {
-    return true;
-  }
-
-  return trailStart ? event.t >= trailStart.t : false;
-}
-
-function isVisibleEventMarker(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
-  return isInsideTrailWindow(event, trailStart, limit);
+  return getVisibleReplayEvents(
+    options.match,
+    options.currentTime,
+    getPointLimit(options.pointLimit),
+    options.selectedPlayerIds,
+    options.selectedEvents,
+    options.entityStates ?? getReplayEntityStateMap(options.match, options.currentTime),
+  ).filter((event) => !DEATH_EVENTS.has(event.event));
 }
 
 function getEventMarkerTarget(

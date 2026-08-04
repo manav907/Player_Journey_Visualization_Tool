@@ -7,6 +7,10 @@ import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
 import { getReplayHeatmapPoints } from '../lib/replayHeatmap';
 import {
+  DEATH_EVENTS,
+  getVisibleReplayEvents,
+  POSITION_EVENTS,
+  getReplayProgressWindowStartTime,
   getReplayEntityStateMap,
   getReplayEntityStatusLabel,
   type ReplayEntityStatus,
@@ -31,7 +35,6 @@ const mapSources: Record<MapId, string> = {
 const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
 const defaultReplayPointLimit = 5;
 const maxReplayPointLimit = 125;
-const deadEntityHideDelayMs = 1_500;
 const viewModeOptions = [
   { label: 'Replay', value: 'replay' },
   { label: 'Heatmap', value: 'heatmap' },
@@ -130,11 +133,22 @@ const selectedPlayerSet = computed(() => {
 });
 
 const selectedEventSet = computed(() => new Set(selectedEvents.value));
+const replayWindowStartTime = computed(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return getReplayProgressWindowStartTime(match, currentTime.value, replayPointLimit.value);
+});
 const hoveredPlayerId = computed(() => hoveredReplayTarget.value?.playerId);
 const hoveredEvent = computed(() =>
   hoveredReplayTarget.value?.type === 'event' ? hoveredReplayTarget.value.event : undefined,
 );
-const isEventTargetHovered = computed(() => hoveredReplayTarget.value?.type === 'event');
+const isEventTargetHovered = computed(() => {
+  const target = hoveredReplayTarget.value;
+  return target?.type === 'event' && isReplayTargetVisible(target);
+});
 
 interface EventFeedEntry {
   event: ReplayEvent;
@@ -172,6 +186,22 @@ const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   }
 
   return stats;
+});
+
+const visibleReplayEvents = computed(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return [];
+  }
+
+  return getVisibleReplayEvents(
+    match,
+    currentTime.value,
+    replayPointLimit.value,
+    selectedPlayerSet.value,
+    selectedEventSet.value,
+    entityStates.value,
+  );
 });
 
 const eventFeed = computed<EventFeedEntry[]>(() => {
@@ -212,7 +242,8 @@ const entityStates = computed(() => {
   }
 
   return getReplayEntityStateMap(match, currentTime.value, {
-    deathMarkerDurationMs: hideDeadAfterDelay.value ? deadEntityHideDelayMs : Number.POSITIVE_INFINITY,
+    deathMarkerWindowStartTime: replayWindowStartTime.value,
+    keepDeathMarkersVisible: !hideDeadAfterDelay.value,
   });
 });
 const heatmapPoints = computed(() => {
@@ -373,6 +404,32 @@ function seekToEvent(event: ReplayEvent): void {
   stopPlayback();
   currentTime.value = Math.min(match.durationMs, Math.max(0, event.t));
   queueRender();
+}
+
+function isReplayTargetVisible(target: ReplayInteractionTarget): boolean {
+  const match = currentMatch.value;
+  if (!match || viewMode.value === 'heatmap') {
+    return false;
+  }
+
+  if (!selectedPlayerSet.value.has(target.playerId)) {
+    return false;
+  }
+
+  if (target.type === 'entity') {
+    const entityState = entityStates.value[target.playerId];
+    return Boolean(
+      entityState?.isVisibleOnMap &&
+      entityState.markerEvent &&
+      (!entityState.deathEvent || selectedEventSet.value.has(entityState.deathEvent.event)),
+    );
+  }
+
+  if (POSITION_EVENTS.has(target.event.event)) {
+    return false;
+  }
+
+  return visibleReplayEvents.value.includes(target.event);
 }
 
 function handleReplayPointerDown(event: PointerEvent): void {
@@ -567,6 +624,10 @@ watch(
     heatmapBrightness,
   ],
   () => {
+    if (hoveredReplayTarget.value && !isReplayTargetVisible(hoveredReplayTarget.value)) {
+      hoveredReplayTarget.value = undefined;
+    }
+
     if (!isPlaying.value) {
       queueRender();
     }
