@@ -573,10 +573,16 @@ body {
   gap: 8px;
 }
 
-.player-list .el-checkbox,
 .event-filter-list .el-checkbox {
   width: 100%;
   height: 34px;
+  margin-right: 0;
+}
+
+.player-list .el-checkbox {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
   margin-right: 0;
 }
 
@@ -586,6 +592,7 @@ body {
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-height: 40px;
 }
 
 .player-type {
@@ -605,6 +612,20 @@ body {
   color: #172033;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.entity-meta {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.entity-meta.is-dead {
+  color: #9f1239;
+}
+
+.entity-meta.is-ended {
+  color: #92400e;
 }
 
 .entity-counts {

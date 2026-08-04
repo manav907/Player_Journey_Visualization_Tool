@@ -5,6 +5,12 @@ import { ArrowLeft, RefreshLeft, Select, VideoPause, VideoPlay } from '@element-
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
+import { getReplayHeatmapPoints } from '../lib/replayHeatmap';
+import {
+  getReplayEntityStateMap,
+  getReplayEntityStatusLabel,
+  type ReplayEntityStatus,
+} from '../lib/replayMatchState';
 import {
   drawReplay,
   getReplayInteractionTarget,
@@ -25,6 +31,11 @@ const mapSources: Record<MapId, string> = {
 const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
 const defaultReplayPointLimit = 5;
 const maxReplayPointLimit = 125;
+const deadEntityHideDelayMs = 1_500;
+const viewModeOptions = [
+  { label: 'Replay', value: 'replay' },
+  { label: 'Heatmap', value: 'heatmap' },
+] as const;
 
 const route = useRoute();
 const router = useRouter();
@@ -41,6 +52,9 @@ const showTrails = ref(true);
 const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
+const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
+const heatmapSize = ref(1);
+const heatmapBrightness = ref(100);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
@@ -190,6 +204,37 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
+const entityStates = computed(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return {};
+  }
+
+  return getReplayEntityStateMap(match, currentTime.value, { deathMarkerDurationMs: deadEntityHideDelayMs });
+});
+const heatmapPoints = computed(() => {
+  const match = currentMatch.value;
+  if (!match) {
+    return [];
+  }
+
+  return getReplayHeatmapPoints(match, {
+    selectedPlayerIds: selectedPlayerSet.value,
+    selectedEvents: selectedEventSet.value,
+  });
+});
+const entityRows = computed(() =>
+  visiblePlayers.value.map((player) => {
+    const state = entityStates.value[player.id];
+    return {
+      player,
+      stats: statsFor(player.id),
+      status: state?.status ?? 'not-yet-seen',
+      statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
+      deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
+    };
+  }),
+);
 
 watchEffect(() => {
   if (loading.value) {
@@ -197,7 +242,12 @@ watchEffect(() => {
     return;
   }
 
-  document.title = currentMatch.value ? `${matchId.value} | Player Journey Replay` : 'Match Not Found | Player Journey Replay';
+  if (!currentMatch.value) {
+    document.title = 'Match Not Found | Player Journey Replay';
+    return;
+  }
+
+  document.title = `${matchId.value} | ${viewMode.value === 'heatmap' ? 'Heatmap' : 'Replay'} | Player Journey Replay`;
 });
 
 function loadMapImage(match: ReplayMatch): void {
@@ -232,14 +282,19 @@ function renderCanvas(): void {
     hoveredPlayerId: hoveredPlayerId.value,
     hoveredEvent: hoveredEvent.value,
     entityStats: entityStats.value,
+    entityStates: entityStates.value,
     pointLimit: replayPointLimit.value,
     viewport: mapViewport.value,
+    viewMode: viewMode.value,
+    heatmapPoints: heatmapPoints.value,
+    heatmapSize: heatmapSize.value,
+    heatmapBrightness: heatmapBrightness.value,
   });
 }
 
 function togglePlayback(): void {
   const match = currentMatch.value;
-  if (!match || match.durationMs <= 0) {
+  if (!match || match.durationMs <= 0 || viewMode.value === 'heatmap') {
     return;
   }
 
@@ -286,16 +341,24 @@ function formatPreciseDuration(value: number): string {
   return formatTime(value);
 }
 
-function playerLabel(playerId: string): string {
-  return currentMatch.value?.players.find((player) => player.id === playerId)?.label ?? playerId;
-}
-
 function statsFor(playerId: string): ReplayEntityStats {
   return entityStats.value[playerId] ?? { kills: 0, loot: 0 };
 }
 
 function asReplayIconEventName(eventName: ReplayEventName): ReplayIconEventName {
   return eventName as ReplayIconEventName;
+}
+
+function entityStatusClass(status: ReplayEntityStatus): string {
+  if (status === 'killed' || status === 'bot-killed' || status === 'storm-killed') {
+    return 'is-dead';
+  }
+
+  if (status === 'telemetry-ended') {
+    return 'is-ended';
+  }
+
+  return '';
 }
 
 function seekToEvent(event: ReplayEvent): void {
@@ -310,12 +373,26 @@ function seekToEvent(event: ReplayEvent): void {
 }
 
 function handleReplayPointerDown(event: PointerEvent): void {
+  if (viewMode.value === 'heatmap') {
+    pointerStartPoint = undefined;
+    didDragPointer = false;
+    setHoveredReplayTarget(undefined);
+    handleCanvasPointerDown(event);
+    return;
+  }
+
   pointerStartPoint = getCanvasPoint(event);
   didDragPointer = false;
   handleCanvasPointerDown(event);
 }
 
 function handleReplayPointerMove(event: PointerEvent): void {
+  if (viewMode.value === 'heatmap') {
+    handleCanvasPointerMove(event);
+    setHoveredReplayTarget(undefined);
+    return;
+  }
+
   const point = getCanvasPoint(event);
   if (pointerStartPoint && point && distance(pointerStartPoint, point) > 5) {
     didDragPointer = true;
@@ -334,6 +411,13 @@ function handleReplayPointerMove(event: PointerEvent): void {
 }
 
 function handleReplayPointerEnd(event: PointerEvent): void {
+  if (viewMode.value === 'heatmap') {
+    handleCanvasPointerEnd(event);
+    pointerStartPoint = undefined;
+    didDragPointer = false;
+    return;
+  }
+
   const point = getCanvasPoint(event);
   const clickTarget =
     pointerStartPoint && point && !didDragPointer && distance(pointerStartPoint, point) <= 5
@@ -363,7 +447,7 @@ function handleReplayPointerCancel(event: PointerEvent): void {
 }
 
 function clearHoverTarget(): void {
-  if (!isPanning.value) {
+  if (!isPanning.value || viewMode.value === 'heatmap') {
     setHoveredReplayTarget(undefined);
   }
 }
@@ -395,6 +479,7 @@ function getInteractionTarget(point: { x: number; y: number }): ReplayInteractio
     selectedPlayerIds: selectedPlayerSet.value,
     selectedEvents: selectedEventSet.value,
     showEvents: showEvents.value,
+    entityStates: entityStates.value,
     point,
     pointLimit: replayPointLimit.value,
     viewport: mapViewport.value,
@@ -454,6 +539,14 @@ watch(
   { immediate: true },
 );
 
+watch(viewMode, (mode) => {
+  stopPlayback();
+  if (mode === 'heatmap') {
+    setHoveredReplayTarget(undefined);
+  }
+  queueRender();
+});
+
 watch(
   [
     currentTime,
@@ -465,6 +558,9 @@ watch(
     showTrails,
     showEntityLabels,
     replayPointLimit,
+    viewMode,
+    heatmapSize,
+    heatmapBrightness,
   ],
   () => {
     if (!isPlaying.value) {
@@ -574,7 +670,7 @@ onBeforeUnmount(() => {
               <el-button
                 circle
                 size="large"
-                :disabled="currentMatch.durationMs <= 0"
+                :disabled="currentMatch.durationMs <= 0 || viewMode === 'heatmap'"
                 :icon="isPlaying ? VideoPause : VideoPlay"
                 @click="togglePlayback"
               />
@@ -637,15 +733,22 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <section class="control-block">
+          <label class="field-label">View</label>
+          <el-segmented v-model="viewMode" :options="viewModeOptions" class="full-width" />
+        </section>
+
         <section class="control-block compact-grid">
           <el-switch v-model="showHumans" active-text="Humans" />
           <el-switch v-model="showBots" active-text="Bots" />
-          <el-switch v-model="showTrails" active-text="Trails" />
-          <el-switch v-model="showEvents" active-text="Events" />
-          <el-switch v-model="showEntityLabels" active-text="Labels" />
+          <template v-if="viewMode === 'replay'">
+            <el-switch v-model="showTrails" active-text="Trails" />
+            <el-switch v-model="showEvents" active-text="Events" />
+            <el-switch v-model="showEntityLabels" active-text="Labels" />
+          </template>
         </section>
 
-        <section class="control-block">
+        <section v-if="viewMode === 'replay'" class="control-block">
           <label class="field-label">Point Limits</label>
           <div class="point-limit-controls">
             <div class="point-limit-row">
@@ -654,6 +757,29 @@ onBeforeUnmount(() => {
                 <span class="selected-count">{{ replayPointLimit }}</span>
               </div>
               <el-slider v-model="replayPointLimit" :min="0" :max="maxReplayPointLimit" :step="1" />
+            </div>
+          </div>
+        </section>
+
+        <section v-else class="control-block">
+          <div class="block-header">
+            <label class="field-label">Heatmap</label>
+            <span class="selected-count">{{ heatmapPoints.length }} points</span>
+          </div>
+          <div class="point-limit-controls">
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Size</span>
+                <span class="selected-count">{{ heatmapSize }}</span>
+              </div>
+              <el-slider v-model="heatmapSize" :min="1" :max="90" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span>Brightness</span>
+                <span class="selected-count">{{ heatmapBrightness }}%</span>
+              </div>
+              <el-slider v-model="heatmapBrightness" :min="1" :max="150" :step="1" />
             </div>
           </div>
         </section>
@@ -687,16 +813,24 @@ onBeforeUnmount(() => {
                 <el-button size="small" :icon="Select" @click="selectAllPlayers">All</el-button>
               </div>
               <el-checkbox-group v-model="selectedPlayers" class="player-list">
-                <el-checkbox v-for="player in visiblePlayers" :key="player.id" :value="player.id">
+                <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
                   <span class="player-option">
-                    <ReplayIcon :player-type="player.type" :color="player.color" />
+                    <ReplayIcon
+                      v-if="row.deathIconEventName"
+                      :event-name="row.deathIconEventName"
+                    />
+                    <ReplayIcon
+                      v-else
+                      :player-type="row.player.type"
+                      :color="row.player.color"
+                    />
                     <span class="entity-main">
-                      <span class="entity-label">{{ player.label }}</span>
-                      <span class="player-type">{{ player.type }}</span>
+                      <span class="entity-label">{{ row.player.label }}</span>
+                      <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
                     </span>
                     <span class="entity-counts">
-                      <span>Kills {{ statsFor(player.id).kills }}</span>
-                      <span>Loot {{ statsFor(player.id).loot }}</span>
+                      <span>Kills {{ row.stats.kills }}</span>
+                      <span>Loot {{ row.stats.loot }}</span>
                     </span>
                   </span>
                 </el-checkbox>

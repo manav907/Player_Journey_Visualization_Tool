@@ -7,10 +7,16 @@ import {
   type ReplayIconShape,
   type ReplayIconSpec,
 } from './replayIconStyles';
+import { drawReplayHeatmap, type ReplayHeatmapPoint } from './replayHeatmap';
+import {
+  compareReplayEvents,
+  getPlayerPositions,
+  POSITION_EVENTS,
+  getReplayEntityStateMap,
+  getReplayEntityStatusLabel,
+  type ReplayEntityStateMap,
+} from './replayMatchState';
 import { getMapStage, type MapStage, type MapViewport } from './useMapViewport';
-
-const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
-const DEATH_EVENTS = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
 const ENTITY_HIT_RADIUS = 14;
 const EVENT_HIT_RADIUS = 14;
 
@@ -27,8 +33,13 @@ export interface ReplayDrawOptions {
   hoveredPlayerId?: string;
   hoveredEvent?: ReplayEvent;
   entityStats?: Record<string, ReplayEntityStats>;
+  entityStates?: ReplayEntityStateMap;
   pointLimit?: number;
   viewport?: ReplayViewport;
+  viewMode?: 'replay' | 'heatmap';
+  heatmapPoints?: ReplayHeatmapPoint[];
+  heatmapSize?: number;
+  heatmapBrightness?: number;
 }
 
 export interface ReplayEntityStats {
@@ -55,6 +66,7 @@ export interface ReplayHitTestOptions {
   selectedEvents: Set<ReplayEventName>;
   showEvents: boolean;
   point: { x: number; y: number };
+  entityStates?: ReplayEntityStateMap;
   pointLimit?: number;
   viewport?: ReplayViewport;
 }
@@ -64,6 +76,7 @@ interface ReplayMarkerQueryOptions {
   currentTime: number;
   selectedPlayerIds: Set<string>;
   selectedEvents: Set<ReplayEventName>;
+  entityStates?: ReplayEntityStateMap;
   pointLimit?: number;
 }
 
@@ -104,16 +117,23 @@ export function drawReplay(options: ReplayDrawOptions): void {
 
   drawMap(ctx, options.mapImage, mapArea);
 
-  if (options.showTrails) {
-    drawTrails(ctx, options, stage, viewport);
-  }
+  if (options.viewMode === 'heatmap') {
+    drawReplayHeatmap(ctx, mapArea, options.heatmapPoints ?? [], {
+      size: options.heatmapSize,
+      brightness: options.heatmapBrightness,
+    });
+  } else {
+    if (options.showTrails) {
+      drawTrails(ctx, options, stage, viewport);
+    }
 
-  if (options.showEvents) {
-    drawEventMarkers(ctx, options, stage, viewport);
-  }
+    if (options.showEvents) {
+      drawEventMarkers(ctx, options, stage, viewport);
+    }
 
-  drawCurrentPlayers(ctx, options, stage, viewport);
-  drawHoverTooltip(ctx, options, stage, viewport);
+    drawCurrentPlayers(ctx, options, stage, viewport);
+    drawHoverTooltip(ctx, options, stage, viewport);
+  }
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
@@ -170,10 +190,11 @@ function drawTrails(
   stage: MapStage,
   viewport: ReplayViewport,
 ): void {
-  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+  const entityStates = getEntityStates(options);
 
   for (const player of options.match.players) {
-    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
+    const entityState = entityStates[player.id];
+    if (!options.selectedPlayerIds.has(player.id) || entityState?.isDead) {
       continue;
     }
 
@@ -182,7 +203,10 @@ function drawTrails(
       continue;
     }
 
-    const trail = limitEvents(getPlayerPositions(options.match.events, player.id, options.currentTime), pointLimit);
+    const trail = limitEvents(
+      getPlayerPositions(options.match.events, player.id, options.currentTime, { stopAtDeath: true }),
+      pointLimit,
+    );
     if (trail.length < 2) {
       continue;
     }
@@ -227,21 +251,19 @@ function drawCurrentPlayers(
   stage: MapStage,
   viewport: ReplayViewport,
 ): void {
-  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+  const entityStates = getEntityStates(options);
 
   for (const player of options.match.players) {
-    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
+    const entityState = entityStates[player.id];
+    if (!options.selectedPlayerIds.has(player.id) || !entityState?.isVisibleOnMap || !entityState.markerEvent) {
       continue;
     }
 
-    const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
-    const current = positions[positions.length - 1];
-    if (!current) {
-      continue;
-    }
-
-    const point = toStagePoint(current, stage, viewport);
-    drawReplayIcon(ctx, getReplayEntityIcon(player.type, player.color), point.x, point.y);
+    const point = toStagePoint(entityState.markerEvent, stage, viewport);
+    const icon = entityState.deathEvent
+      ? getReplayEventIcon(entityState.deathEvent.event)
+      : getReplayEntityIcon(player.type, player.color);
+    drawReplayIcon(ctx, icon, point.x, point.y);
 
     if (options.showEntityLabels && options.hoveredPlayerId !== player.id) {
       drawTooltip(ctx, point.x, point.y, [player.label], false);
@@ -356,25 +378,24 @@ function drawHoverTooltip(
     return;
   }
 
-  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
-  if (deadPlayerIds.has(options.hoveredPlayerId)) {
-    return;
-  }
-
+  const entityStates = getEntityStates(options);
+  const entityState = entityStates[options.hoveredPlayerId];
   const player = options.match.players.find((item) => item.id === options.hoveredPlayerId);
   if (!player || !options.selectedPlayerIds.has(player.id)) {
     return;
   }
 
-  const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
-  const current = positions[positions.length - 1];
-  if (!current) {
+  if (!entityState?.isVisibleOnMap || !entityState.markerEvent) {
     return;
   }
 
-  const point = toStagePoint(current, stage, viewport);
+  const point = toStagePoint(entityState.markerEvent, stage, viewport);
   const stats = getEntityStats(options, player.id);
-  drawTooltip(ctx, point.x, point.y, [player.label, `Kills ${stats.kills} | Loot ${stats.loot}`]);
+  drawTooltip(ctx, point.x, point.y, [
+    player.label,
+    getReplayEntityStatusLabel(entityState.status),
+    `Kills ${stats.kills} | Loot ${stats.loot}`,
+  ]);
 }
 
 function drawTooltip(
@@ -438,24 +459,6 @@ function getEntityStats(options: ReplayDrawOptions, playerId: string): ReplayEnt
   return options.entityStats?.[playerId] ?? { kills: 0, loot: 0 };
 }
 
-function getPlayerPositions(events: ReplayEvent[], playerId: string, currentTime: number): ReplayEvent[] {
-  return events
-    .filter((event) => event.playerId === playerId && POSITION_EVENTS.has(event.event) && event.t <= currentTime)
-    .sort(compareReplayEvents);
-}
-
-function getDeadPlayerIds(events: ReplayEvent[], currentTime: number): Set<string> {
-  const deadPlayerIds = new Set<string>();
-
-  for (const event of events) {
-    if (event.t <= currentTime && DEATH_EVENTS.has(event.event)) {
-      deadPlayerIds.add(event.playerId);
-    }
-  }
-
-  return deadPlayerIds;
-}
-
 function toStagePoint(
   event: ReplayEvent,
   stage: MapStage,
@@ -514,7 +517,10 @@ function getTrailStartByPlayer(options: ReplayMarkerQueryOptions): Map<string, R
       continue;
     }
 
-    const trail = limitEvents(getPlayerPositions(options.match.events, player.id, options.currentTime), pointLimit);
+    const trail = limitEvents(
+      getPlayerPositions(options.match.events, player.id, options.currentTime, { stopAtDeath: true }),
+      pointLimit,
+    );
     if (trail.length) {
       trailStartByPlayer.set(player.id, trail[0]);
     }
@@ -524,6 +530,7 @@ function getTrailStartByPlayer(options: ReplayMarkerQueryOptions): Map<string, R
 }
 
 function getVisibleMarkerEvents(options: ReplayMarkerQueryOptions): ReplayEvent[] {
+  const entityStates = options.entityStates ?? getReplayEntityStateMap(options.match, options.currentTime);
   const playersById = new Map(options.match.players.map((player) => [player.id, player]));
   const trailStartByPlayer = getTrailStartByPlayer(options);
   const pointLimit = getPointLimit(options.pointLimit);
@@ -536,6 +543,7 @@ function getVisibleMarkerEvents(options: ReplayMarkerQueryOptions): ReplayEvent[
 
     return (
       !POSITION_EVENTS.has(event.event) &&
+      !(entityStates[event.playerId]?.showDeathMarker && event === entityStates[event.playerId]?.deathEvent) &&
       event.t <= options.currentTime &&
       options.selectedPlayerIds.has(event.playerId) &&
       options.selectedEvents.has(event.event) &&
@@ -557,7 +565,7 @@ function isInsideTrailWindow(event: ReplayEvent, trailStart: ReplayEvent | undef
 }
 
 function isVisibleEventMarker(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
-  if (DEATH_EVENTS.has(event.event)) {
+  if (event.event === 'Killed' || event.event === 'BotKilled' || event.event === 'KilledByStorm') {
     return true;
   }
 
@@ -590,21 +598,16 @@ function getEntityTarget(
   stage: MapStage,
   viewport: ReplayViewport,
 ): ReplayInteractionTarget | undefined {
-  const deadPlayerIds = getDeadPlayerIds(options.match.events, options.currentTime);
+  const entityStates = getEntityStates(options);
 
   for (let index = options.match.players.length - 1; index >= 0; index -= 1) {
     const player = options.match.players[index];
-    if (!options.selectedPlayerIds.has(player.id) || deadPlayerIds.has(player.id)) {
+    const entityState = entityStates[player.id];
+    if (!options.selectedPlayerIds.has(player.id) || !entityState?.isVisibleOnMap || !entityState.markerEvent) {
       continue;
     }
 
-    const positions = getPlayerPositions(options.match.events, player.id, options.currentTime);
-    const current = positions[positions.length - 1];
-    if (!current) {
-      continue;
-    }
-
-    const point = toStagePoint(current, stage, viewport);
+    const point = toStagePoint(entityState.markerEvent, stage, viewport);
     if (distance(options.point, point) <= ENTITY_HIT_RADIUS) {
       return { type: 'entity', playerId: player.id };
     }
@@ -629,10 +632,6 @@ function distance(a: { x: number; y: number }, b: { x: number; y: number }): num
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function getEventSequence(event: ReplayEvent, fallbackIndex: number): number {
-  return typeof event.sequence === 'number' ? event.sequence : fallbackIndex;
-}
-
-function compareReplayEvents(a: ReplayEvent, b: ReplayEvent): number {
-  return a.t - b.t || getEventSequence(a, 0) - getEventSequence(b, 0);
+function getEntityStates(options: Pick<ReplayDrawOptions | ReplayHitTestOptions, 'match' | 'currentTime' | 'entityStates'>) {
+  return options.entityStates ?? getReplayEntityStateMap(options.match, options.currentTime);
 }
