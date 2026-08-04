@@ -699,10 +699,42 @@ body {
   color: #92400e;
 }
 
+.entity-score-groups {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.entity-score-group {
+  display: inline-grid;
+  grid-template-columns: auto max-content;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid #e3e7ee;
+  border-radius: 4px;
+  background: #f8fafc;
+}
+
+.entity-score-group.is-sort-active {
+  border-color: #94a3b8;
+  background: #eef2f7;
+}
+
+.entity-score-label {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .entity-counts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(34px, max-content));
-  gap: 6px;
+  grid-template-columns: repeat(3, max-content);
+  gap: 4px;
   color: #475569;
   font-size: 11px;
   line-height: 1.1;

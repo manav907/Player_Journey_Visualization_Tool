@@ -230,7 +230,6 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
-const scoreSortModeLabel = computed(() => (scoreSortMode.value === 'final' ? 'Final' : 'Live'));
 const entityStates = computed(() => {
   const match = currentMatch.value;
   if (!match) {
@@ -957,18 +956,48 @@ onBeforeUnmount(() => {
                         <span class="entity-label">{{ row.player.label }}</span>
                         <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
                       </span>
-                      <span class="entity-counts" :aria-label="`${scoreSortModeLabel} score`">
-                        <span class="entity-stat">
-                          <span class="entity-stat-label">K</span>
-                          <strong>{{ row.scoreStats.kills }}</strong>
+                      <span class="entity-score-groups">
+                        <span
+                          class="entity-score-group"
+                          :class="{ 'is-sort-active': scoreSortMode === 'live' }"
+                          aria-label="Live score"
+                        >
+                          <span class="entity-score-label">Live</span>
+                          <span class="entity-counts">
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">K</span>
+                              <strong>{{ row.liveStats.kills }}</strong>
+                            </span>
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">D</span>
+                              <strong>{{ row.liveStats.deaths }}</strong>
+                            </span>
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">L</span>
+                              <strong>{{ row.liveStats.loot }}</strong>
+                            </span>
+                          </span>
                         </span>
-                        <span class="entity-stat">
-                          <span class="entity-stat-label">D</span>
-                          <strong>{{ row.scoreStats.deaths }}</strong>
-                        </span>
-                        <span class="entity-stat">
-                          <span class="entity-stat-label">L</span>
-                          <strong>{{ row.scoreStats.loot }}</strong>
+                        <span
+                          class="entity-score-group"
+                          :class="{ 'is-sort-active': scoreSortMode === 'final' }"
+                          aria-label="Final score"
+                        >
+                          <span class="entity-score-label">Final</span>
+                          <span class="entity-counts">
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">K</span>
+                              <strong>{{ row.finalStats.kills }}</strong>
+                            </span>
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">D</span>
+                              <strong>{{ row.finalStats.deaths }}</strong>
+                            </span>
+                            <span class="entity-stat">
+                              <span class="entity-stat-label">L</span>
+                              <strong>{{ row.finalStats.loot }}</strong>
+                            </span>
+                          </span>
                         </span>
                       </span>
                     </span>
