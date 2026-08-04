@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowLeft, CaretBottom, CaretTop, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  getSortedRowModel,
+  useVueTable,
+  type SortingFn,
+  type SortingState,
+} from '@tanstack/vue-table';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
@@ -39,7 +47,7 @@ const viewModeOptions = [
   { label: 'Replay', value: 'replay' },
   { label: 'Heatmap', value: 'heatmap' },
 ] as const;
-type ScoreSortMode = 'live' | 'final';
+type ScoreboardSortColumn = 'liveScore' | 'finalScore';
 type ScoreSortDirection = 'asc' | 'desc';
 
 const route = useRoute();
@@ -60,8 +68,6 @@ const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
-const scoreSortMode = ref<ScoreSortMode>('live');
-const scoreSortDirection = ref<ScoreSortDirection>('desc');
 const heatmapSize = ref(1);
 const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
@@ -166,7 +172,6 @@ interface EntityRow {
   player: ReplayPlayer;
   liveStats: ReplayEntityStats;
   finalStats: ReplayEntityStats;
-  scoreStats: ReplayEntityStats;
   status: ReplayEntityStatus;
   statusLabel: string;
   deathIconEventName?: ReplayIconEventName;
@@ -267,14 +272,56 @@ const entityRows = computed<EntityRow[]>(() =>
         player,
         liveStats,
         finalStats,
-        scoreStats: scoreSortMode.value === 'final' ? finalStats : liveStats,
         status: state?.status ?? 'not-yet-seen',
         statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
         deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
       };
     })
-    .sort(compareEntityRows),
 );
+
+const entityColumnHelper = createColumnHelper<EntityRow>();
+const scoreSortingFn: SortingFn<EntityRow> = (rowA, rowB, columnId) => {
+  const statsA = columnId === 'finalScore' ? rowA.original.finalStats : rowA.original.liveStats;
+  const statsB = columnId === 'finalScore' ? rowB.original.finalStats : rowB.original.liveStats;
+  return compareEntityStats(statsA, statsB);
+};
+const entityScoreColumns = [
+  entityColumnHelper.display({ id: 'selected', enableSorting: false }),
+  entityColumnHelper.display({ id: 'icon', enableSorting: false }),
+  entityColumnHelper.accessor((row) => row.player.label, { id: 'name', enableSorting: false }),
+  entityColumnHelper.accessor((row) => row.liveStats, {
+    id: 'liveScore',
+    sortingFn: scoreSortingFn,
+    sortDescFirst: true,
+  }),
+  entityColumnHelper.accessor((row) => row.finalStats, {
+    id: 'finalScore',
+    sortingFn: scoreSortingFn,
+    sortDescFirst: true,
+  }),
+  entityColumnHelper.accessor((row) => `${row.player.type} ${row.statusLabel}`, {
+    id: 'activityStatus',
+    enableSorting: false,
+  }),
+];
+const scoreboardSorting = ref<SortingState>([{ id: 'liveScore', desc: true }]);
+const entityScoreTable = useVueTable({
+  get data() {
+    return entityRows.value;
+  },
+  columns: entityScoreColumns,
+  getRowId: (row) => row.player.id,
+  state: {
+    get sorting() {
+      return scoreboardSorting.value;
+    },
+  },
+  enableMultiSort: false,
+  enableSortingRemoval: false,
+  getCoreRowModel: getCoreRowModel(),
+  getSortedRowModel: getSortedRowModel(),
+});
+const scoreboardRows = computed(() => entityScoreTable.getRowModel().rows);
 
 watchEffect(() => {
   if (loading.value) {
@@ -356,14 +403,41 @@ function setAllVisiblePlayers(value: string | number | boolean): void {
   selectedPlayers.value = value ? visiblePlayers.value.map((player) => player.id) : [];
 }
 
-function setScoreSortMode(mode: ScoreSortMode): void {
-  if (scoreSortMode.value === mode) {
-    scoreSortDirection.value = scoreSortDirection.value === 'desc' ? 'asc' : 'desc';
-    return;
+function setPlayerSelected(playerId: string, value: string | number | boolean): void {
+  const nextSelected = new Set(selectedPlayers.value);
+  if (value) {
+    nextSelected.add(playerId);
+  } else {
+    nextSelected.delete(playerId);
+  }
+  selectedPlayers.value = [...nextSelected];
+}
+
+function sortScoreboardBy(columnId: ScoreboardSortColumn): void {
+  const currentSort = scoreboardSorting.value[0];
+  scoreboardSorting.value = [
+    {
+      id: columnId,
+      desc: currentSort?.id === columnId ? !currentSort.desc : true,
+    },
+  ];
+}
+
+function isScoreboardSortActive(columnId: ScoreboardSortColumn): boolean {
+  return scoreboardSorting.value[0]?.id === columnId;
+}
+
+function getScoreboardSortDirection(columnId: ScoreboardSortColumn): ScoreSortDirection | undefined {
+  const currentSort = scoreboardSorting.value[0];
+  if (currentSort?.id !== columnId) {
+    return undefined;
   }
 
-  scoreSortMode.value = mode;
-  scoreSortDirection.value = 'desc';
+  return currentSort.desc ? 'desc' : 'asc';
+}
+
+function getScoreboardSortState(columnId: ScoreboardSortColumn): ScoreSortDirection | 'none' {
+  return getScoreboardSortDirection(columnId) ?? 'none';
 }
 
 function formatTime(value: number): string {
@@ -425,15 +499,6 @@ function emptyStats(): ReplayEntityStats {
 
 function statsFor(playerId: string, stats: Record<string, ReplayEntityStats>): ReplayEntityStats {
   return stats[playerId] ?? emptyStats();
-}
-
-function compareEntityRows(a: EntityRow, b: EntityRow): number {
-  const scoreComparison = compareEntityStats(a.scoreStats, b.scoreStats);
-  if (scoreComparison !== 0) {
-    return scoreSortDirection.value === 'asc' ? scoreComparison : -scoreComparison;
-  }
-
-  return a.player.label.localeCompare(b.player.label);
 }
 
 function compareEntityStats(a: ReplayEntityStats, b: ReplayEntityStats): number {
@@ -943,78 +1008,129 @@ onBeforeUnmount(() => {
               <template #title>
                 <span class="collapse-title">Entities Scoreboard</span>
               </template>
-              <div class="scoreboard-table">
-                <div class="scoreboard-header">
-                  <el-checkbox
-                    class="scoreboard-header-checkbox"
-                    :model-value="allVisiblePlayersSelected"
-                    :indeterminate="someVisiblePlayersSelected"
-                    :disabled="visiblePlayers.length === 0"
-                    aria-label="Select all entities"
-                    @change="setAllVisiblePlayers"
-                  />
-                  <span class="scoreboard-header-icon" aria-hidden="true"></span>
-                  <span class="scoreboard-header-cell">Name</span>
-                  <button
-                    type="button"
-                    class="scoreboard-sort-button scoreboard-sort-live"
-                    :class="{ 'is-sort-active': scoreSortMode === 'live' }"
-                    :aria-label="`Sort by live score ${scoreSortMode === 'live' ? scoreSortDirection : 'descending'}`"
-                    @click="setScoreSortMode('live')"
-                  >
-                    <span class="scoreboard-sort-title">
-                      <span>Live</span>
-                      <span v-if="scoreSortMode === 'live'" class="scoreboard-sort-direction">{{ scoreSortDirection }}</span>
-                    </span>
-                    <span class="scoreboard-stat-heads">
-                      <span>K</span>
-                      <span>D</span>
-                      <span>L</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="scoreboard-sort-button scoreboard-sort-final"
-                    :class="{ 'is-sort-active': scoreSortMode === 'final' }"
-                    :aria-label="`Sort by final score ${scoreSortMode === 'final' ? scoreSortDirection : 'descending'}`"
-                    @click="setScoreSortMode('final')"
-                  >
-                    <span class="scoreboard-sort-title">
-                      <span>Final</span>
-                      <span v-if="scoreSortMode === 'final'" class="scoreboard-sort-direction">{{ scoreSortDirection }}</span>
-                    </span>
-                    <span class="scoreboard-stat-heads">
-                      <span>K</span>
-                      <span>D</span>
-                      <span>L</span>
-                    </span>
-                  </button>
-                  <span class="scoreboard-header-cell">Activity Status</span>
-                </div>
-
-                <el-checkbox-group v-model="selectedPlayers" class="player-list scoreboard-body">
-                  <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
-                    <span class="player-option">
-                      <ReplayIcon
-                        v-if="row.deathIconEventName"
-                        :event-name="row.deathIconEventName"
-                      />
-                      <ReplayIcon
-                        v-else
-                        :player-type="row.player.type"
-                        :color="row.player.color"
-                      />
-                      <span class="entity-label">{{ row.player.label }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'live' }">{{ row.liveStats.kills }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'live' }">{{ row.liveStats.deaths }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'live' }">{{ row.liveStats.loot }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'final' }">{{ row.finalStats.kills }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'final' }">{{ row.finalStats.deaths }}</span>
-                      <span class="score-value" :class="{ 'is-sort-active': scoreSortMode === 'final' }">{{ row.finalStats.loot }}</span>
-                      <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
-                    </span>
-                  </el-checkbox>
-                </el-checkbox-group>
+              <div class="scoreboard-table-shell">
+                <table class="scoreboard-tanstack-table">
+                  <thead>
+                    <tr>
+                      <th class="scoreboard-check-cell" rowspan="2" scope="col">
+                        <el-checkbox
+                          class="scoreboard-header-checkbox"
+                          :model-value="allVisiblePlayersSelected"
+                          :indeterminate="someVisiblePlayersSelected"
+                          :disabled="visiblePlayers.length === 0"
+                          aria-label="Select all entities"
+                          @change="setAllVisiblePlayers"
+                        />
+                      </th>
+                      <th class="scoreboard-icon-cell" rowspan="2" scope="col"></th>
+                      <th class="scoreboard-name-cell" rowspan="2" scope="col">Name</th>
+                      <th
+                        class="scoreboard-score-heading"
+                        colspan="3"
+                        scope="colgroup"
+                        :aria-sort="
+                          getScoreboardSortDirection('liveScore') === 'asc'
+                            ? 'ascending'
+                            : getScoreboardSortDirection('liveScore') === 'desc'
+                              ? 'descending'
+                              : 'none'
+                        "
+                      >
+                        <button
+                          type="button"
+                          class="scoreboard-sort-button"
+                          :class="{ 'is-sort-active': isScoreboardSortActive('liveScore') }"
+                          @click="sortScoreboardBy('liveScore')"
+                        >
+                          <span>Live</span>
+                          <span
+                            class="tanstack-sort-indicator"
+                            :data-state="getScoreboardSortState('liveScore')"
+                            aria-hidden="true"
+                          >
+                            <CaretTop class="sort-chevron is-top" />
+                            <CaretBottom class="sort-chevron is-bottom" />
+                          </span>
+                        </button>
+                      </th>
+                      <th
+                        class="scoreboard-score-heading"
+                        colspan="3"
+                        scope="colgroup"
+                        :aria-sort="
+                          getScoreboardSortDirection('finalScore') === 'asc'
+                            ? 'ascending'
+                            : getScoreboardSortDirection('finalScore') === 'desc'
+                              ? 'descending'
+                              : 'none'
+                        "
+                      >
+                        <button
+                          type="button"
+                          class="scoreboard-sort-button"
+                          :class="{ 'is-sort-active': isScoreboardSortActive('finalScore') }"
+                          @click="sortScoreboardBy('finalScore')"
+                        >
+                          <span>Final</span>
+                          <span
+                            class="tanstack-sort-indicator"
+                            :data-state="getScoreboardSortState('finalScore')"
+                            aria-hidden="true"
+                          >
+                            <CaretTop class="sort-chevron is-top" />
+                            <CaretBottom class="sort-chevron is-bottom" />
+                          </span>
+                        </button>
+                      </th>
+                      <th class="scoreboard-status-cell" rowspan="2" scope="col">Activity Status</th>
+                    </tr>
+                    <tr>
+                      <th class="scoreboard-number-head" scope="col">K</th>
+                      <th class="scoreboard-number-head" scope="col">D</th>
+                      <th class="scoreboard-number-head" scope="col">L</th>
+                      <th class="scoreboard-number-head" scope="col">K</th>
+                      <th class="scoreboard-number-head" scope="col">D</th>
+                      <th class="scoreboard-number-head" scope="col">L</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in scoreboardRows" :key="row.id">
+                      <td class="scoreboard-check-cell">
+                        <el-checkbox
+                          :model-value="selectedPlayerSet.has(row.original.player.id)"
+                          :aria-label="`Select ${row.original.player.label}`"
+                          @change="setPlayerSelected(row.original.player.id, $event)"
+                        />
+                      </td>
+                      <td class="scoreboard-icon-cell">
+                        <ReplayIcon
+                          v-if="row.original.deathIconEventName"
+                          :event-name="row.original.deathIconEventName"
+                        />
+                        <ReplayIcon
+                          v-else
+                          :player-type="row.original.player.type"
+                          :color="row.original.player.color"
+                        />
+                      </td>
+                      <td class="scoreboard-name-cell">
+                        <span class="entity-label">{{ row.original.player.label }}</span>
+                      </td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('liveScore') }">{{ row.original.liveStats.kills }}</td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('liveScore') }">{{ row.original.liveStats.deaths }}</td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('liveScore') }">{{ row.original.liveStats.loot }}</td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('finalScore') }">{{ row.original.finalStats.kills }}</td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('finalScore') }">{{ row.original.finalStats.deaths }}</td>
+                      <td class="score-value" :class="{ 'is-sort-active': isScoreboardSortActive('finalScore') }">{{ row.original.finalStats.loot }}</td>
+                      <td class="scoreboard-status-cell">
+                        <span class="entity-meta" :class="entityStatusClass(row.original.status)">
+                          {{ row.original.player.type }} · {{ row.original.statusLabel }}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div v-if="scoreboardRows.length === 0" class="scoreboard-empty">No entities visible.</div>
               </div>
             </el-collapse-item>
           </el-collapse>

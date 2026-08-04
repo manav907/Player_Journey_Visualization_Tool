@@ -575,7 +575,6 @@ body {
   margin-bottom: 10px;
 }
 
-.player-list,
 .event-filter-list {
   display: grid;
   gap: 8px;
@@ -598,42 +597,68 @@ body {
   padding-left: 6px;
 }
 
-.scoreboard-table {
-  --score-check-column: 14px;
-  --score-icon-column: 16px;
-  --score-name-column: minmax(54px, 1fr);
-  --score-number-column: minmax(24px, 28px);
-  --score-status-column: minmax(70px, 0.8fr);
-  --scoreboard-content-columns: var(--score-icon-column) var(--score-name-column) repeat(6, var(--score-number-column))
-    var(--score-status-column);
-  --scoreboard-columns: var(--score-check-column) var(--scoreboard-content-columns);
-  display: grid;
+.scoreboard-table-shell {
   overflow: hidden;
   border: 1px solid #e3e7ee;
   border-radius: 6px;
 }
 
-.scoreboard-header {
-  display: grid;
-  grid-template-columns: var(--scoreboard-columns);
-  align-items: center;
-  column-gap: 6px;
-  min-height: 34px;
-  padding: 4px 6px;
-  border-bottom: 1px solid #e3e7ee;
+.scoreboard-tanstack-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #ffffff;
+}
+
+.scoreboard-tanstack-table th,
+.scoreboard-tanstack-table td {
+  min-width: 0;
+  height: 32px;
+  padding: 4px 5px;
+  border-bottom: 1px solid #eef2f7;
+  vertical-align: middle;
+}
+
+.scoreboard-tanstack-table thead th {
   background: #f8fafc;
 }
 
-.scoreboard-header-checkbox {
-  height: 16px;
-  margin-right: 0;
+.scoreboard-tanstack-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
-.scoreboard-header-checkbox .el-checkbox__label {
-  display: none;
+.scoreboard-check-cell {
+  width: 24px;
+  text-align: center;
 }
 
-.scoreboard-header-cell,
+.scoreboard-icon-cell {
+  width: 26px;
+  text-align: center;
+}
+
+.scoreboard-check-cell,
+.scoreboard-icon-cell {
+  padding-right: 4px;
+  padding-left: 4px;
+}
+
+.scoreboard-name-cell {
+  width: auto;
+  text-align: left;
+}
+
+.scoreboard-status-cell {
+  width: 94px;
+  text-align: left;
+}
+
+.scoreboard-score-heading,
+.scoreboard-number-head {
+  text-align: center;
+}
+
+.scoreboard-tanstack-table th,
 .scoreboard-sort-button {
   color: #64748b;
   font-size: 10px;
@@ -643,22 +668,16 @@ body {
 }
 
 .scoreboard-sort-button {
-  display: grid;
-  grid-template-rows: auto auto;
-  gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-}
-
-.scoreboard-sort-live {
-  grid-column: 4 / span 3;
-}
-
-.scoreboard-sort-final {
-  grid-column: 7 / span 3;
 }
 
 .scoreboard-sort-button.is-sort-active {
@@ -670,80 +689,45 @@ body {
   outline-offset: 2px;
 }
 
-.scoreboard-body {
-  gap: 0;
+.scoreboard-sort-button .tanstack-sort-indicator {
+  width: 10px;
 }
 
-.scoreboard-sort-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
-}
-
-.scoreboard-sort-direction {
-  color: #172033;
-  font-size: 9px;
-  text-transform: uppercase;
-}
-
-.scoreboard-stat-heads {
-  display: grid;
-  grid-template-columns: repeat(3, var(--score-number-column));
-  gap: 0;
+.scoreboard-number-head {
+  width: 26px;
+  padding-top: 0;
   color: #64748b;
+  text-align: center;
 }
 
-.scoreboard-stat-heads span {
-  padding: 0 5px;
-  text-align: right;
-}
-
-.player-list .el-checkbox {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
+.scoreboard-header-checkbox {
+  display: inline-flex;
   align-items: center;
-  column-gap: 6px;
-  width: 100%;
-  min-height: 34px;
-  padding: 3px 6px;
-  border-bottom: 1px solid #eef2f7;
-  height: auto;
+  justify-content: center;
+  height: 16px;
   margin-right: 0;
 }
 
-.scoreboard-body .el-checkbox:last-child {
-  border-bottom: 0;
-}
-
-.player-list .el-checkbox__input {
-  margin-top: 0;
-}
-
-.player-list .el-checkbox__label {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  padding-left: 0;
-}
-
-.player-option {
-  display: grid;
-  grid-template-columns: var(--scoreboard-content-columns);
+.scoreboard-check-cell .el-checkbox {
+  display: inline-flex;
   align-items: center;
-  column-gap: 6px;
-  width: 100%;
-  min-height: 34px;
+  justify-content: center;
+  height: 16px;
+  margin-right: 0;
 }
 
-.player-option > .replay-icon {
-  margin-top: 0;
+.scoreboard-check-cell .el-checkbox__input {
+  line-height: 1;
 }
 
-.player-type {
-  color: #64748b;
-  font-size: 12px;
+.scoreboard-header-checkbox .el-checkbox__label,
+.scoreboard-check-cell .el-checkbox__label {
+  display: none;
+}
+
+.scoreboard-icon-cell .replay-icon {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .entity-label {
@@ -773,19 +757,27 @@ body {
 }
 
 .score-value {
-  min-width: 0;
-  padding: 3px 5px;
-  border-radius: 3px;
+  width: 26px;
+  padding-right: 4px;
+  padding-left: 4px;
   color: #172033;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  text-align: right;
+  text-align: center;
+  font-feature-settings: "tnum";
 }
 
 .score-value.is-sort-active {
   background: #eef2f7;
   font-weight: 700;
+}
+
+.scoreboard-empty {
+  padding: 12px;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
 }
 
 .stage-column {
