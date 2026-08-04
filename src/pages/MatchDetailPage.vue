@@ -33,7 +33,7 @@ const mapSources: Record<MapId, string> = {
 };
 
 const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
-const defaultReplayPointLimit = 5;
+const defaultReplayPointLimit = 50;
 const maxReplayPointLimit = 125;
 const viewModeOptions = [
   { label: 'Replay', value: 'replay' },
@@ -45,6 +45,7 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
 const selectedEvents = ref<ReplayEventName[]>([...eventFilters]);
+const openDisplaySections = ref(['display-events']);
 const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
 const playbackSpeed = ref(1);
@@ -803,17 +804,6 @@ onBeforeUnmount(() => {
           <el-segmented v-model="viewMode" :options="viewModeOptions" class="full-width" />
         </section>
 
-        <section class="control-block compact-grid">
-          <el-switch v-model="showHumans" active-text="Humans" />
-          <el-switch v-model="showBots" active-text="Bots" />
-          <template v-if="viewMode === 'replay'">
-            <el-switch v-model="hideDeadAfterDelay" active-text="Auto-hide Deaths" />
-            <el-switch v-model="showTrails" active-text="Trails" />
-            <el-switch v-model="showEvents" active-text="Events" />
-            <el-switch v-model="showEntityLabels" active-text="Labels" />
-          </template>
-        </section>
-
         <section v-if="viewMode === 'replay'" class="control-block">
           <label class="field-label">Point Limits</label>
           <div class="point-limit-controls">
@@ -850,22 +840,41 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section class="control-block">
-          <label class="field-label">Event Types</label>
-          <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
-            <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
-              <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
-                <template #content>
-                  <ReplayEventHelpTooltip :event-name="eventName" />
-                </template>
+        <section class="control-block display-collapse-block">
+          <el-collapse v-model="openDisplaySections" class="side-collapse">
+            <el-collapse-item name="display-events">
+              <template #title>
+                <span class="collapse-title">Display and Event Types</span>
+              </template>
 
-                <span class="event-filter-option">
-                  <ReplayIcon :event-name="eventName" />
-                  <span>{{ eventName }}</span>
-                </span>
-              </el-tooltip>
-            </el-checkbox>
-          </el-checkbox-group>
+              <div class="compact-grid display-toggle-grid">
+                <el-switch v-model="showHumans" active-text="Humans" />
+                <el-switch v-model="showBots" active-text="Bots" />
+                <template v-if="viewMode === 'replay'">
+                  <el-switch v-model="hideDeadAfterDelay" active-text="Auto-hide Deaths" />
+                  <el-switch v-model="showTrails" active-text="Trails" />
+                  <el-switch v-model="showEvents" active-text="Events" />
+                  <el-switch v-model="showEntityLabels" active-text="Labels" />
+                </template>
+              </div>
+
+              <label class="field-label event-types-label">Event Types</label>
+              <el-checkbox-group v-model="selectedEvents" class="event-filter-list">
+                <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
+                  <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                    <template #content>
+                      <ReplayEventHelpTooltip :event-name="eventName" />
+                    </template>
+
+                    <span class="event-filter-option">
+                      <ReplayIcon :event-name="eventName" />
+                      <span>{{ eventName }}</span>
+                    </span>
+                  </el-tooltip>
+                </el-checkbox>
+              </el-checkbox-group>
+            </el-collapse-item>
+          </el-collapse>
         </section>
 
         <section class="control-block players-collapse-block">

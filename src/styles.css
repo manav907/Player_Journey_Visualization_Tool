@@ -506,6 +506,10 @@ body {
   gap: 12px;
 }
 
+.display-toggle-grid {
+  margin-bottom: 16px;
+}
+
 .block-header {
   display: flex;
   align-items: center;
@@ -567,16 +571,31 @@ body {
   line-height: 1.2;
 }
 
+.event-types-label {
+  margin-bottom: 10px;
+}
+
 .player-list,
 .event-filter-list {
   display: grid;
   gap: 8px;
 }
 
+.event-filter-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .event-filter-list .el-checkbox {
   width: 100%;
+  min-width: 0;
   height: 34px;
   margin-right: 0;
+}
+
+.event-filter-list .el-checkbox__label {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 6px;
 }
 
 .player-list .el-checkbox {
@@ -743,8 +762,16 @@ body {
   display: inline-grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
+}
+
+.event-filter-option > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .referenced-files-cell {
