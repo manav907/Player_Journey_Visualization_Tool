@@ -75,7 +75,6 @@ const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
-const eventFeedListRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
 
 let animationFrame = 0;
@@ -608,22 +607,20 @@ function queueEventFeedScroll(entryId: string): void {
 }
 
 function scrollEventFeedEntryIntoView(entryId: string): void {
-  const listElement = eventFeedListRef.value;
   const rowElement = eventFeedRowElements.get(entryId);
-  if (!listElement || !rowElement) {
+  if (!rowElement) {
     return;
   }
 
-  const padding = 8;
-  const rowTop = rowElement.offsetTop;
-  const rowBottom = rowTop + rowElement.offsetHeight;
-  const visibleTop = listElement.scrollTop;
-  const visibleBottom = visibleTop + listElement.clientHeight;
+  const padding = 96;
+  const rowRect = rowElement.getBoundingClientRect();
+  const visibleTop = padding;
+  const visibleBottom = window.innerHeight - padding;
 
-  if (rowTop < visibleTop + padding) {
-    listElement.scrollTop = Math.max(0, rowTop - padding);
-  } else if (rowBottom > visibleBottom - padding) {
-    listElement.scrollTop = rowBottom - listElement.clientHeight + padding;
+  if (rowRect.top < visibleTop) {
+    window.scrollBy({ top: rowRect.top - visibleTop, behavior: 'auto' });
+  } else if (rowRect.bottom > visibleBottom) {
+    window.scrollBy({ top: rowRect.bottom - visibleBottom, behavior: 'auto' });
   }
 }
 
@@ -1014,7 +1011,7 @@ onBeforeUnmount(() => {
             <label class="field-label">Event Feed</label>
             <span class="selected-count">{{ eventFeed.length }} events</span>
           </div>
-          <div ref="eventFeedListRef" class="event-list">
+          <div class="event-list">
             <el-tooltip
               v-for="entry in eventFeed"
               :key="entry.id"

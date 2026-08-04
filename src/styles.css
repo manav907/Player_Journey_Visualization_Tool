@@ -47,8 +47,8 @@ body {
 
 .match-detail-page,
 .heatmap-page {
-  height: 100vh;
-  overflow: hidden;
+  height: auto;
+  overflow: visible;
 }
 
 .dataset-browser {
@@ -432,18 +432,25 @@ body {
 }
 
 .heatmap-page {
+  --heatmap-panel-height: calc(100vh - 16px);
+
   display: grid;
   grid-template-columns: minmax(420px, min(calc(100vh - 16px), calc(100vw - 380px))) minmax(360px, 1fr);
-  height: 100vh;
-  min-height: 0;
-  overflow: hidden;
+  min-height: 100vh;
+  overflow: visible;
   background: #e3e7ee;
+}
+
+@supports (height: 100dvh) {
+  .heatmap-page {
+    --heatmap-panel-height: calc(100dvh - 16px);
+  }
 }
 
 .replay-panel {
   min-width: 0;
-  min-height: 0;
-  overflow: auto;
+  min-height: var(--match-panel-height);
+  overflow: visible;
   padding: 14px;
   background: #f8fafc;
   border-left: 1px solid #d7dde6;
@@ -451,8 +458,8 @@ body {
 
 .heatmap-panel {
   min-width: 0;
-  min-height: 0;
-  overflow: auto;
+  min-height: var(--heatmap-panel-height);
+  overflow: visible;
   padding: 14px;
   background: #f8fafc;
   border-left: 1px solid #d7dde6;
@@ -461,8 +468,9 @@ body {
 .time-panel {
   grid-area: time;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
+  grid-template-rows: auto auto;
+  align-content: start;
+  overflow: visible;
   border-top: 1px solid #d7dde6;
   border-left: 0;
 }
@@ -822,6 +830,7 @@ body {
 
 .stage-column {
   grid-area: map;
+  align-self: start;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
@@ -833,6 +842,7 @@ body {
 }
 
 .heatmap-stage-column {
+  align-self: start;
   display: grid;
   place-items: center;
   min-width: 0;
@@ -1172,9 +1182,9 @@ body {
 
 .event-feed-block {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   padding-bottom: 0;
 }
 
@@ -1185,9 +1195,9 @@ body {
 .event-feed-block .event-list {
   position: relative;
   min-height: 0;
-  overflow: auto;
+  overflow: visible;
   align-content: start;
-  padding-right: 2px;
+  padding-right: 0;
 }
 
 .event-row {
@@ -1387,7 +1397,7 @@ body {
 
   .time-panel,
   .meta-panel {
-    height: var(--match-panel-height);
+    min-height: var(--match-panel-height);
   }
 
   .stage-column {
@@ -1423,9 +1433,9 @@ body {
       minmax(420px, 1fr)
       minmax(420px, 1fr);
     grid-template-areas: "map time meta";
-    height: 100vh;
-    min-height: 0;
-    overflow: hidden;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
   }
 
   .time-panel,
