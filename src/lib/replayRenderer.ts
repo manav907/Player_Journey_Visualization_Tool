@@ -10,6 +10,7 @@ import {
 import { drawReplayHeatmap, type ReplayHeatmapPoint } from './replayHeatmap';
 import {
   compareReplayEvents,
+  DEATH_EVENTS,
   getPlayerPositions,
   POSITION_EVENTS,
   getReplayEntityStateMap,
@@ -255,7 +256,12 @@ function drawCurrentPlayers(
 
   for (const player of options.match.players) {
     const entityState = entityStates[player.id];
-    if (!options.selectedPlayerIds.has(player.id) || !entityState?.isVisibleOnMap || !entityState.markerEvent) {
+    if (
+      !options.selectedPlayerIds.has(player.id) ||
+      !entityState?.isVisibleOnMap ||
+      !entityState.markerEvent ||
+      (entityState.deathEvent && !options.selectedEvents.has(entityState.deathEvent.event))
+    ) {
       continue;
     }
 
@@ -385,7 +391,11 @@ function drawHoverTooltip(
     return;
   }
 
-  if (!entityState?.isVisibleOnMap || !entityState.markerEvent) {
+  if (
+    !entityState?.isVisibleOnMap ||
+    !entityState.markerEvent ||
+    (entityState.deathEvent && !options.selectedEvents.has(entityState.deathEvent.event))
+  ) {
     return;
   }
 
@@ -543,7 +553,7 @@ function getVisibleMarkerEvents(options: ReplayMarkerQueryOptions): ReplayEvent[
 
     return (
       !POSITION_EVENTS.has(event.event) &&
-      !(entityStates[event.playerId]?.showDeathMarker && event === entityStates[event.playerId]?.deathEvent) &&
+      !DEATH_EVENTS.has(event.event) &&
       event.t <= options.currentTime &&
       options.selectedPlayerIds.has(event.playerId) &&
       options.selectedEvents.has(event.event) &&
@@ -565,10 +575,6 @@ function isInsideTrailWindow(event: ReplayEvent, trailStart: ReplayEvent | undef
 }
 
 function isVisibleEventMarker(event: ReplayEvent, trailStart: ReplayEvent | undefined, limit: number): boolean {
-  if (event.event === 'Killed' || event.event === 'BotKilled' || event.event === 'KilledByStorm') {
-    return true;
-  }
-
   return isInsideTrailWindow(event, trailStart, limit);
 }
 
@@ -603,7 +609,12 @@ function getEntityTarget(
   for (let index = options.match.players.length - 1; index >= 0; index -= 1) {
     const player = options.match.players[index];
     const entityState = entityStates[player.id];
-    if (!options.selectedPlayerIds.has(player.id) || !entityState?.isVisibleOnMap || !entityState.markerEvent) {
+    if (
+      !options.selectedPlayerIds.has(player.id) ||
+      !entityState?.isVisibleOnMap ||
+      !entityState.markerEvent ||
+      (entityState.deathEvent && !options.selectedEvents.has(entityState.deathEvent.event))
+    ) {
       continue;
     }
 

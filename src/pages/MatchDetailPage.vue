@@ -48,13 +48,14 @@ const playbackSpeed = ref(1);
 const isPlaying = ref(false);
 const showHumans = ref(true);
 const showBots = ref(true);
+const hideDeadAfterDelay = ref(true);
 const showTrails = ref(true);
 const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
 const heatmapSize = ref(1);
-const heatmapBrightness = ref(100);
+const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
@@ -210,7 +211,9 @@ const entityStates = computed(() => {
     return {};
   }
 
-  return getReplayEntityStateMap(match, currentTime.value, { deathMarkerDurationMs: deadEntityHideDelayMs });
+  return getReplayEntityStateMap(match, currentTime.value, {
+    deathMarkerDurationMs: hideDeadAfterDelay.value ? deadEntityHideDelayMs : Number.POSITIVE_INFINITY,
+  });
 });
 const heatmapPoints = computed(() => {
   const match = currentMatch.value;
@@ -555,6 +558,7 @@ watch(
     showEvents,
     showHumans,
     showBots,
+    hideDeadAfterDelay,
     showTrails,
     showEntityLabels,
     replayPointLimit,
@@ -742,6 +746,7 @@ onBeforeUnmount(() => {
           <el-switch v-model="showHumans" active-text="Humans" />
           <el-switch v-model="showBots" active-text="Bots" />
           <template v-if="viewMode === 'replay'">
+            <el-switch v-model="hideDeadAfterDelay" active-text="Auto-hide Deaths" />
             <el-switch v-model="showTrails" active-text="Trails" />
             <el-switch v-model="showEvents" active-text="Events" />
             <el-switch v-model="showEntityLabels" active-text="Labels" />
