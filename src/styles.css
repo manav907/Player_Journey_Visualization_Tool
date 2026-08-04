@@ -843,6 +843,7 @@ body {
 }
 
 .stage-frame {
+  position: relative;
   width: min(100%, calc(100vh - 16px));
   aspect-ratio: 1 / 1;
   min-height: 0;
@@ -853,6 +854,7 @@ body {
 }
 
 .heatmap-stage-frame {
+  position: relative;
   width: min(100%, calc(100vh - 16px));
   aspect-ratio: 1 / 1;
   min-height: 0;
@@ -884,6 +886,40 @@ body {
 
 .replay-canvas.has-event-hover {
   cursor: pointer;
+}
+
+.map-zoom-hud {
+  position: absolute;
+  z-index: 2;
+  padding: 5px 8px;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.24);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+  text-align: center;
+  transform: translate(-50%, calc(-100% - 12px)) scale(0.98);
+  user-select: none;
+  white-space: nowrap;
+  animation: map-zoom-hud-fade 620ms ease-out forwards;
+}
+
+.map-zoom-hud::after {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  content: "";
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .timeline {
@@ -1306,6 +1342,30 @@ body {
 
 .page-empty {
   min-height: 100vh;
+}
+
+@keyframes map-zoom-hud-fade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 8px)) scale(0.96);
+  }
+
+  14%,
+  48% {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 12px)) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 20px)) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-zoom-hud {
+    animation-duration: 420ms;
+  }
 }
 
 @media (max-width: 1749px) {

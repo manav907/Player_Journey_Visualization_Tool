@@ -32,6 +32,7 @@ import {
 } from '../lib/replayRenderer';
 import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
+import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch, ReplayPlayer } from '../types/replay';
 
@@ -87,6 +88,8 @@ let eventFeedScrollFrame = 0;
 let eventFeedScrollRequestId = 0;
 const eventFeedRowElements = new Map<string, HTMLElement>();
 
+const { zoomHud, zoomHudStyle, showZoomHud } = useMapZoomHud({ canvasRef });
+
 const {
   viewport: mapViewport,
   isPanning,
@@ -100,6 +103,7 @@ const {
 } = useMapViewport({
   canvasRef,
   onChange: renderCanvas,
+  onZoom: showZoomHud,
   padding: 18,
   minSide: 280,
 });
@@ -965,6 +969,16 @@ onBeforeUnmount(() => {
             @pointerleave="clearHoverTarget"
             @lostpointercapture="handleCanvasPointerEnd"
           />
+          <div
+            v-if="zoomHud.visible"
+            :key="zoomHud.key"
+            class="map-zoom-hud"
+            :class="`is-zoom-${zoomHud.direction}`"
+            :style="zoomHudStyle"
+            aria-hidden="true"
+          >
+            {{ zoomHud.label }}
+          </div>
         </div>
       </section>
 

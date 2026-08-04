@@ -16,6 +16,7 @@ import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { drawReplayHeatmap, type ReplayHeatmapPoint } from '../lib/replayHeatmap';
 import { type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
+import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
@@ -66,6 +67,8 @@ let mapImageLoadId = 0;
 let isPageMounted = false;
 let renderRequestId = 0;
 
+const { zoomHud, zoomHudStyle, showZoomHud } = useMapZoomHud({ canvasRef });
+
 const {
   viewport: mapViewport,
   isPanning,
@@ -79,6 +82,7 @@ const {
 } = useMapViewport({
   canvasRef,
   onChange: renderCanvas,
+  onZoom: showZoomHud,
   padding: 0,
   minSide: 280,
 });
@@ -441,6 +445,16 @@ onBeforeUnmount(() => {
           @pointercancel="handleCanvasPointerEnd"
           @lostpointercapture="handleCanvasPointerEnd"
         />
+        <div
+          v-if="zoomHud.visible"
+          :key="zoomHud.key"
+          class="map-zoom-hud"
+          :class="`is-zoom-${zoomHud.direction}`"
+          :style="zoomHudStyle"
+          aria-hidden="true"
+        >
+          {{ zoomHud.label }}
+        </div>
       </div>
     </section>
 

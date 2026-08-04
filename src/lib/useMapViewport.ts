@@ -12,9 +12,17 @@ export interface MapStage {
   side: number;
 }
 
+export interface MapZoomChange {
+  scale: number;
+  x: number;
+  y: number;
+  direction: 'in' | 'out';
+}
+
 interface UseMapViewportOptions {
   canvasRef: Ref<HTMLCanvasElement | null>;
   onChange: () => void;
+  onZoom?: (change: MapZoomChange) => void;
   padding?: number;
   minSide?: number;
   minScale?: number;
@@ -57,8 +65,20 @@ export function useMapViewport(options: UseMapViewportOptions) {
     }
 
     const oldView = viewport.value;
-    const nextScale = clamp(oldView.scale * Math.exp(-event.deltaY * 0.0012), minScale(), maxScale());
+    const requestedScale = oldView.scale * Math.exp(-event.deltaY * 0.0012);
+    if (requestedScale === oldView.scale) {
+      return;
+    }
+
+    const nextScale = clamp(requestedScale, minScale(), maxScale());
+    const direction = requestedScale > oldView.scale ? 'in' : 'out';
     if (nextScale === oldView.scale) {
+      options.onZoom?.({
+        scale: oldView.scale,
+        x: pointer.x,
+        y: pointer.y,
+        direction,
+      });
       return;
     }
 
@@ -67,12 +87,19 @@ export function useMapViewport(options: UseMapViewportOptions) {
     const mapX = (focusX - stage.left - oldView.offsetX) / oldView.scale;
     const mapY = (focusY - stage.top - oldView.offsetY) / oldView.scale;
 
-    viewport.value = clampViewport({
+    const nextView = clampViewport({
       scale: nextScale,
       offsetX: focusX - stage.left - mapX * nextScale,
       offsetY: focusY - stage.top - mapY * nextScale,
     });
+    viewport.value = nextView;
     options.onChange();
+    options.onZoom?.({
+      scale: nextView.scale,
+      x: pointer.x,
+      y: pointer.y,
+      direction,
+    });
   }
 
   function handlePointerDown(event: PointerEvent): void {
