@@ -13,7 +13,13 @@ import { useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
-import { drawReplayHeatmap, type ReplayHeatmapPoint } from '../lib/replayHeatmap';
+import {
+  defaultHeatmapBrightness,
+  drawReplayHeatmap,
+  formatHeatmapBrightnessLabel,
+  maxHeatmapBrightness,
+  type ReplayHeatmapPoint,
+} from '../lib/replayHeatmap';
 import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
@@ -56,7 +62,7 @@ const selectedMap = ref<MapId | ''>('');
 const selectedEvent = ref<HeatmapEventName>('Loot');
 const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
-const heatmapBrightness = ref(500);
+const heatmapBrightness = ref(defaultHeatmapBrightness);
 const heatmapThreshold = ref(5);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
@@ -537,9 +543,15 @@ onBeforeUnmount(() => {
         <section class="control-block">
           <div class="block-header">
             <label class="field-label">Brightness</label>
-            <span class="selected-count">{{ heatmapBrightness }}%</span>
+            <span class="selected-count">{{ formatHeatmapBrightnessLabel(heatmapBrightness) }}</span>
           </div>
-          <el-slider v-model="heatmapBrightness" :min="25" :max="500" :step="1" />
+          <el-slider
+            v-model="heatmapBrightness"
+            :min="0"
+            :max="maxHeatmapBrightness"
+            :step="10"
+            :format-tooltip="formatHeatmapBrightnessLabel"
+          />
         </section>
 
         <section class="control-block">

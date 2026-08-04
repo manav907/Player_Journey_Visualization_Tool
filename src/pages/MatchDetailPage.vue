@@ -13,7 +13,12 @@ import {
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
-import { getReplayHeatmapPoints } from '../lib/replayHeatmap';
+import {
+  defaultHeatmapBrightness,
+  formatHeatmapBrightnessLabel,
+  getReplayHeatmapPoints,
+  maxHeatmapBrightness,
+} from '../lib/replayHeatmap';
 import {
   compareReplayEvents,
   DEATH_EVENTS,
@@ -82,7 +87,7 @@ const selectedEvents = computed<ReplayEventName[]>({
   },
 });
 const heatmapSize = ref(28);
-const heatmapBrightness = ref(500);
+const heatmapBrightness = ref(defaultHeatmapBrightness);
 const heatmapThreshold = ref(5);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -1110,9 +1115,15 @@ onBeforeUnmount(() => {
             <div class="point-limit-row">
               <div class="block-header">
                 <span>Brightness</span>
-                <span class="selected-count">{{ heatmapBrightness }}%</span>
+                <span class="selected-count">{{ formatHeatmapBrightnessLabel(heatmapBrightness) }}</span>
               </div>
-              <el-slider v-model="heatmapBrightness" :min="25" :max="500" :step="1" />
+              <el-slider
+                v-model="heatmapBrightness"
+                :min="0"
+                :max="maxHeatmapBrightness"
+                :step="10"
+                :format-tooltip="formatHeatmapBrightnessLabel"
+              />
             </div>
             <div class="point-limit-row">
               <div class="block-header">

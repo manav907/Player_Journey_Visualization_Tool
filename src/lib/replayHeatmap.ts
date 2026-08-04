@@ -34,8 +34,16 @@ interface EventDensityLayer {
 
 const defaultHeatmapResolution = 512;
 const defaultHeatmapSize = 28;
+export const defaultHeatmapBrightness = 500;
+export const maxHeatmapBrightness = 1000;
+const heatmapBrightnessDisplayScale = 10;
 const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
+
+export function formatHeatmapBrightnessLabel(value: number): string {
+  const displayValue = Math.round(clamp(value, 0, maxHeatmapBrightness) / heatmapBrightnessDisplayScale);
+  return `${displayValue}%`;
+}
 
 export function getReplayHeatmapPoints(
   match: ReplayMatch,
@@ -99,8 +107,11 @@ function getReplayHeatmapLayer(
 ): HTMLCanvasElement | undefined {
   const resolution = normalizeResolution(options.resolution);
   const radius = normalizeRadius(options.size, resolution);
-  const brightness = clamp((options.brightness ?? 500) / 100, 0.1, 5);
+  const brightness = clamp((options.brightness ?? defaultHeatmapBrightness) / 100, 0, maxHeatmapBrightness / 100);
   const threshold = clamp((options.threshold ?? 5) / 100, 0, 0.85);
+  if (brightness <= 0) {
+    return undefined;
+  }
   const cacheKey = `${resolution}:${radius}:${brightness.toFixed(3)}:${threshold.toFixed(3)}:${points.length}`;
   const cachedLayer = heatmapLayerCache.get(points);
 
