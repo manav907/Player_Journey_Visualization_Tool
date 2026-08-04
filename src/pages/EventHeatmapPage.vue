@@ -1,10 +1,20 @@
+<script lang="ts">
+interface HeatmapMapImageEntry {
+  image: HTMLImageElement;
+  ready: Promise<HTMLImageElement>;
+}
+
+const heatmapMapImageCache = new Map<string, HeatmapMapImageEntry>();
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
-import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
+import { drawReplayHeatmap, type ReplayHeatmapPoint } from '../lib/replayHeatmap';
+import { type ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useReplayDataset } from '../lib/useReplayDataset';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
@@ -15,12 +25,6 @@ interface DataDay {
   key: string;
   label: string;
   order: number;
-}
-
-interface HeatmapPoint {
-  event: HeatmapEventName;
-  px: number;
-  py: number;
 }
 
 const mapSources: Record<MapId, string> = {
@@ -58,6 +62,9 @@ const mapImage = ref<HTMLImageElement | undefined>();
 
 let renderFrame = 0;
 let resizeObserver: ResizeObserver | undefined;
+let mapImageLoadId = 0;
+let isPageMounted = false;
+let renderRequestId = 0;
 
 const {
   viewport: mapViewport,
@@ -115,14 +122,14 @@ const filteredMatches = computed(() => {
   return matches.value.filter((match) => match.mapId === selectedMap.value && matchInDateRange(match, dateKeys));
 });
 
-const heatmapPoints = computed<HeatmapPoint[]>(() => {
+const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
   const eventSet = new Set<ReplayEventName>(selectedEvents.value);
-  const points: HeatmapPoint[] = [];
+  const points: ReplayHeatmapPoint[] = [];
 
   for (const match of filteredMatches.value) {
     for (const event of match.events) {
       if (shouldIncludeHeatmapEvent(event) && eventSet.has(event.event)) {
-        points.push({ event: event.event, px: event.px, py: event.py });
+        points.push({ event: event.event, px: event.px, py: event.py, playerId: event.playerId, t: event.t });
       }
     }
   }
@@ -185,25 +192,85 @@ watch(
   { immediate: true },
 );
 
-watch(selectedMap, (mapId) => {
+watch(selectedMap, loadSelectedMapImage, { immediate: true });
+
+watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness], queueRender, { deep: true });
+
+function queueRender(): void {
+  renderRequestId += 1;
+  const requestId = renderRequestId;
+  cancelAnimationFrame(renderFrame);
+
+  void nextTick(() => {
+    if (!isPageMounted || requestId !== renderRequestId) {
+      return;
+    }
+
+    renderFrame = requestAnimationFrame(() => {
+      if (isPageMounted && requestId === renderRequestId) {
+        renderCanvas();
+      }
+    });
+  });
+}
+
+function loadSelectedMapImage(mapId: MapId | ''): void {
   resetMapViewport();
+  mapImageLoadId += 1;
+  const loadId = mapImageLoadId;
+
   if (!mapId) {
     mapImage.value = undefined;
     queueRender();
     return;
   }
 
+  const imageEntry = getMapImageEntry(mapId);
+  mapImage.value = imageEntry.image;
+  queueRender();
+
+  void imageEntry.ready
+    .then((image) => {
+      if (loadId === mapImageLoadId && selectedMap.value === mapId) {
+        mapImage.value = image;
+        queueRender();
+      }
+    })
+    .catch(() => {
+      if (loadId === mapImageLoadId && selectedMap.value === mapId) {
+        mapImage.value = undefined;
+        queueRender();
+      }
+    });
+}
+
+function getMapImageEntry(mapId: MapId): HeatmapMapImageEntry {
+  const cachedEntry = heatmapMapImageCache.get(mapId);
+  if (cachedEntry) {
+    return cachedEntry;
+  }
+
   const image = new Image();
-  image.onload = queueRender;
+  image.decoding = 'async';
+
+  const loaded = new Promise<HTMLImageElement>((resolve, reject) => {
+    image.addEventListener('load', () => resolve(image), { once: true });
+    image.addEventListener('error', () => reject(new Error(`Failed to load ${mapId} minimap.`)), { once: true });
+  });
+
   image.src = mapSources[mapId];
-  mapImage.value = image;
-});
 
-watch([heatmapPoints, selectedEvents, heatmapSize, heatmapBrightness], queueRender, { deep: true });
+  const ready = (image.decode ? image.decode().then(() => image) : loaded).catch(() => loaded);
+  const entry = { image, ready };
+  heatmapMapImageCache.set(mapId, entry);
 
-function queueRender(): void {
-  cancelAnimationFrame(renderFrame);
-  renderFrame = requestAnimationFrame(renderCanvas);
+  void ready.catch(() => {
+    if (heatmapMapImageCache.get(mapId) === entry) {
+      heatmapMapImageCache.delete(mapId);
+    }
+  });
+
+  return entry;
 }
 
 function renderCanvas(): void {
@@ -254,7 +321,10 @@ function renderCanvas(): void {
   ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
   ctx.fillRect(mapArea.left, mapArea.top, mapArea.side, mapArea.side);
   drawGrid(ctx, mapArea);
-  drawHeatmap(ctx, mapArea);
+  drawReplayHeatmap(ctx, mapArea, heatmapPoints.value, {
+    size: heatmapSize.value,
+    brightness: heatmapBrightness.value,
+  });
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
@@ -278,35 +348,6 @@ function drawGrid(ctx: CanvasRenderingContext2D, area: { left: number; top: numb
     ctx.lineTo(area.left + area.side, y);
     ctx.stroke();
   }
-}
-
-function drawHeatmap(ctx: CanvasRenderingContext2D, area: { left: number; top: number; side: number }): void {
-  const radius = Math.max(8, area.side * (heatmapSize.value / 1000));
-  const alpha = clamp(heatmapBrightness.value / 100, 0.01, 1.5);
-  ctx.globalCompositeOperation = 'screen';
-
-  for (const point of heatmapPoints.value) {
-    const x = area.left + (point.px / 1024) * area.side;
-    const y = area.top + (point.py / 1024) * area.side;
-    const color = getReplayEventColor(point.event);
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, withAlpha(color, 0.8 * alpha));
-    gradient.addColorStop(0.45, withAlpha(color, 0.34 * alpha));
-    gradient.addColorStop(1, `${color}00`);
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-function withAlpha(color: string, alpha: number): string {
-  const normalizedAlpha = Math.round(clamp(alpha, 0, 1) * 255)
-    .toString(16)
-    .padStart(2, '0');
-  return `${color}${normalizedAlpha}`;
 }
 
 function normalizedDayRange(): [number, number] {
@@ -365,6 +406,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 onMounted(async () => {
+  isPageMounted = true;
   await loadDataset();
   await nextTick();
 
@@ -377,6 +419,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  isPageMounted = false;
   clearPointerState();
   cancelAnimationFrame(renderFrame);
   resizeObserver?.disconnect();
