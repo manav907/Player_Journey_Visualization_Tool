@@ -39,6 +39,10 @@ const viewModeOptions = [
   { label: 'Replay', value: 'replay' },
   { label: 'Heatmap', value: 'heatmap' },
 ] as const;
+const scoreSortOptions = [
+  { label: 'Live', value: 'live' },
+  { label: 'Final', value: 'final' },
+] as const;
 
 const route = useRoute();
 const router = useRouter();
@@ -58,6 +62,7 @@ const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
+const scoreSortMode = ref<(typeof scoreSortOptions)[number]['value']>('live');
 const heatmapSize = ref(1);
 const heatmapBrightness = ref(50);
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
@@ -160,7 +165,9 @@ interface EventFeedEntry {
 
 interface EntityRow {
   player: ReplayPlayer;
-  stats: ReplayEntityStats;
+  liveStats: ReplayEntityStats;
+  finalStats: ReplayEntityStats;
+  scoreStats: ReplayEntityStats;
   status: ReplayEntityStatus;
   statusLabel: string;
   deathIconEventName?: ReplayIconEventName;
@@ -168,35 +175,12 @@ interface EntityRow {
 
 const entityStats = computed<Record<string, ReplayEntityStats>>(() => {
   const match = currentMatch.value;
-  if (!match) {
-    return {};
-  }
+  return match ? getEntityStats(match, currentTime.value) : {};
+});
 
-  const stats = Object.fromEntries(match.players.map((player) => [player.id, { kills: 0, deaths: 0, loot: 0 }])) as Record<
-    string,
-    ReplayEntityStats
-  >;
-
-  for (const event of match.events) {
-    if (event.t > currentTime.value) {
-      continue;
-    }
-
-    const item = stats[event.playerId];
-    if (!item) {
-      continue;
-    }
-
-    if (event.event === 'Kill' || event.event === 'BotKill') {
-      item.kills += 1;
-    } else if (DEATH_EVENTS.has(event.event)) {
-      item.deaths += 1;
-    } else if (event.event === 'Loot') {
-      item.loot += 1;
-    }
-  }
-
-  return stats;
+const finalEntityStats = computed<Record<string, ReplayEntityStats>>(() => {
+  const match = currentMatch.value;
+  return match ? getEntityStats(match) : {};
 });
 
 const visibleReplayEvents = computed(() => {
@@ -246,6 +230,7 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
 });
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
+const scoreSortModeLabel = computed(() => (scoreSortMode.value === 'final' ? 'Final' : 'Live'));
 const entityStates = computed(() => {
   const match = currentMatch.value;
   if (!match) {
@@ -272,9 +257,13 @@ const entityRows = computed<EntityRow[]>(() =>
   visiblePlayers.value
     .map((player) => {
       const state = entityStates.value[player.id];
+      const liveStats = statsFor(player.id, entityStats.value);
+      const finalStats = statsFor(player.id, finalEntityStats.value);
       return {
         player,
-        stats: statsFor(player.id),
+        liveStats,
+        finalStats,
+        scoreStats: scoreSortMode.value === 'final' ? finalStats : liveStats,
         status: state?.status ?? 'not-yet-seen',
         statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
         deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
@@ -392,15 +381,47 @@ function formatPreciseDuration(value: number): string {
   return formatTime(value);
 }
 
-function statsFor(playerId: string): ReplayEntityStats {
-  return entityStats.value[playerId] ?? { kills: 0, deaths: 0, loot: 0 };
+function getEntityStats(match: ReplayMatch, maxTime = Number.POSITIVE_INFINITY): Record<string, ReplayEntityStats> {
+  const stats = Object.fromEntries(match.players.map((player) => [player.id, emptyStats()])) as Record<
+    string,
+    ReplayEntityStats
+  >;
+
+  for (const event of match.events) {
+    if (event.t > maxTime) {
+      continue;
+    }
+
+    const item = stats[event.playerId];
+    if (!item) {
+      continue;
+    }
+
+    if (event.event === 'Kill' || event.event === 'BotKill') {
+      item.kills += 1;
+    } else if (DEATH_EVENTS.has(event.event)) {
+      item.deaths += 1;
+    } else if (event.event === 'Loot') {
+      item.loot += 1;
+    }
+  }
+
+  return stats;
+}
+
+function emptyStats(): ReplayEntityStats {
+  return { kills: 0, deaths: 0, loot: 0 };
+}
+
+function statsFor(playerId: string, stats: Record<string, ReplayEntityStats>): ReplayEntityStats {
+  return stats[playerId] ?? emptyStats();
 }
 
 function compareEntityRows(a: EntityRow, b: EntityRow): number {
   return (
-    b.stats.kills - a.stats.kills ||
-    b.stats.deaths - a.stats.deaths ||
-    b.stats.loot - a.stats.loot ||
+    b.scoreStats.kills - a.scoreStats.kills ||
+    b.scoreStats.deaths - a.scoreStats.deaths ||
+    b.scoreStats.loot - a.scoreStats.loot ||
     a.player.label.localeCompare(b.player.label)
   );
 }
@@ -915,6 +936,10 @@ onBeforeUnmount(() => {
                   <el-button size="small" :icon="CloseBold" @click="clearSelectedPlayers">None</el-button>
                 </span>
               </div>
+              <div class="scoreboard-sort-row">
+                <span class="selected-count">Sort score</span>
+                <el-segmented v-model="scoreSortMode" :options="scoreSortOptions" class="score-sort-control" />
+              </div>
               <el-checkbox-group v-model="selectedPlayers" class="player-list">
                 <el-checkbox v-for="row in entityRows" :key="row.player.id" :value="row.player.id">
                   <span class="player-option">
@@ -928,13 +953,24 @@ onBeforeUnmount(() => {
                       :color="row.player.color"
                     />
                     <span class="entity-main">
-                      <span class="entity-label">{{ row.player.label }}</span>
-                      <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
-                    </span>
-                    <span class="entity-counts">
-                      <span>Kills {{ row.stats.kills }}</span>
-                      <span>Deaths {{ row.stats.deaths }}</span>
-                      <span>Loot {{ row.stats.loot }}</span>
+                      <span class="entity-title-row">
+                        <span class="entity-label">{{ row.player.label }}</span>
+                        <span class="entity-meta" :class="entityStatusClass(row.status)">{{ row.player.type }} · {{ row.statusLabel }}</span>
+                      </span>
+                      <span class="entity-counts" :aria-label="`${scoreSortModeLabel} score`">
+                        <span class="entity-stat">
+                          <span class="entity-stat-label">K</span>
+                          <strong>{{ row.scoreStats.kills }}</strong>
+                        </span>
+                        <span class="entity-stat">
+                          <span class="entity-stat-label">D</span>
+                          <strong>{{ row.scoreStats.deaths }}</strong>
+                        </span>
+                        <span class="entity-stat">
+                          <span class="entity-stat-label">L</span>
+                          <strong>{{ row.scoreStats.loot }}</strong>
+                        </span>
+                      </span>
                     </span>
                   </span>
                 </el-checkbox>
