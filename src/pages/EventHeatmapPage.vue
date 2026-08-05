@@ -8,7 +8,7 @@ const heatmapMapImageCache = new Map<string, HeatmapMapImageEntry>();
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect, type CSSProperties } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, InfoFilled, Switch } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
@@ -47,6 +47,19 @@ interface DataDay {
   order: number;
 }
 
+interface HeatmapInspectionStats {
+  samples: number;
+  events: number;
+  combat: number;
+  deaths: number;
+  kills: number;
+  loot: number;
+  stormDeaths: number;
+  playerTravel: number;
+  botTravel: number;
+  travel: number;
+}
+
 const mapSources: Record<MapId, string> = {
   AmbroseValley: new URL('../assets/minimaps/AmbroseValley_Minimap.png', import.meta.url).href,
   GrandRift: new URL('../assets/minimaps/GrandRift_Minimap.png', import.meta.url).href,
@@ -83,6 +96,7 @@ const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
 const heatmapOpacity = ref(defaultHeatmapOpacity);
 const heatmapThreshold = ref(5);
+const inspectionRadius = ref(96);
 const heatmapSizeSliderValue = computed({
   get: () => clampFinite(heatmapSize.value, 8, 50),
   set: (value: number) => {
@@ -196,6 +210,51 @@ const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
   }
 
   return points;
+});
+
+const inspectionPoints = computed<ReplayHeatmapPoint[]>(() => {
+  const points: ReplayHeatmapPoint[] = [];
+
+  for (const match of filteredMatches.value) {
+    points.push(...getReplayHeatmapPoints(match, { filter: shouldIncludeHeatmapSourceEvent }));
+  }
+
+  return points;
+});
+
+const fullMapStats = computed(() => summarizeInspectionStats(inspectionPoints.value));
+
+const inspectionStats = computed(() => {
+  if (!coordinateHud.value.visible) {
+    return emptyInspectionStats();
+  }
+
+  const radiusSquared = inspectionRadius.value * inspectionRadius.value;
+  const centerX = coordinateHud.value.mapX;
+  const centerY = coordinateHud.value.mapY;
+  return summarizeInspectionStats(
+    inspectionPoints.value.filter((point) => squaredDistance(point.px, point.py, centerX, centerY) <= radiusSquared),
+  );
+});
+
+const inspectionBrushStyle = computed<CSSProperties>(() => {
+  const canvas = canvasRef.value;
+  if (!canvas || !coordinateHud.value.visible) {
+    return {};
+  }
+
+  const stage = getMapStage(canvas, { padding: 0, minSide: 280 });
+  const scaledSide = stage.side * mapViewport.value.scale;
+  const centerX = stage.left + mapViewport.value.offsetX + (coordinateHud.value.mapX / 1024) * scaledSide;
+  const centerY = stage.top + mapViewport.value.offsetY + (coordinateHud.value.mapY / 1024) * scaledSide;
+  const radius = (inspectionRadius.value / 1024) * scaledSide;
+
+  return {
+    left: `${centerX}px`,
+    top: `${centerY}px`,
+    width: `${radius * 2}px`,
+    height: `${radius * 2}px`,
+  };
 });
 
 const eventCounts = computed(() => {
@@ -477,6 +536,69 @@ function shouldIncludeHeatmapSourceEvent(event: ReplayEvent): event is ReplayEve
   return event.event === 'BotKill' || event.event === 'BotKilled' || !isBotId(event.playerId);
 }
 
+function summarizeInspectionStats(points: ReplayHeatmapPoint[]): HeatmapInspectionStats {
+  const stats = emptyInspectionStats();
+
+  for (const point of points) {
+    stats.samples += 1;
+
+    if (point.event === 'Position') {
+      stats.playerTravel += 1;
+      stats.travel += 1;
+      continue;
+    }
+
+    if (point.event === 'BotPosition') {
+      stats.botTravel += 1;
+      stats.travel += 1;
+      continue;
+    }
+
+    stats.events += 1;
+
+    if (isReplayCombatZoneEvent(point.event)) {
+      stats.combat += 1;
+    }
+
+    if (point.event === 'Kill' || point.event === 'BotKill') {
+      stats.kills += 1;
+    }
+
+    if (point.event === 'Killed' || point.event === 'BotKilled' || point.event === 'KilledByStorm') {
+      stats.deaths += 1;
+    }
+
+    if (point.event === 'KilledByStorm') {
+      stats.stormDeaths += 1;
+    }
+
+    if (point.event === 'Loot') {
+      stats.loot += 1;
+    }
+  }
+
+  return stats;
+}
+
+function emptyInspectionStats(): HeatmapInspectionStats {
+  return {
+    samples: 0,
+    events: 0,
+    combat: 0,
+    deaths: 0,
+    kills: 0,
+    loot: 0,
+    stormDeaths: 0,
+    playerTravel: 0,
+    botTravel: 0,
+    travel: 0,
+  };
+}
+
+function squaredDistance(x: number, y: number, centerX: number, centerY: number): number {
+  return (x - centerX) ** 2 + (y - centerY) ** 2;
+}
+
 function isBotId(playerId: string): boolean {
   return /^\d+$/.test(playerId);
 }
@@ -497,6 +619,20 @@ function clamp(value: number, min: number, max: number): number {
 
 function clampFinite(value: number, min: number, max: number): number {
   return clamp(Number.isFinite(value) ? value : min, min, max);
+}
+
+function handleHeatmapWheel(event: WheelEvent): void {
+  if (event.altKey) {
+    event.preventDefault();
+    const direction = event.deltaY < 0 ? 1 : -1;
+    const step = Math.max(4, Math.round(inspectionRadius.value * 0.08));
+    inspectionRadius.value = clamp(inspectionRadius.value + direction * step, 16, 384);
+    updateCoordinateHud(event);
+    return;
+  }
+
+  handleCanvasWheel(event);
+  updateCoordinateHud(event);
 }
 
 function handleHeatmapPointerDown(event: PointerEvent): void {
@@ -548,7 +684,7 @@ onBeforeUnmount(() => {
           ref="canvasRef"
           class="heatmap-canvas"
           :class="{ 'is-panning': isPanning }"
-          @wheel.prevent="handleCanvasWheel"
+          @wheel="handleHeatmapWheel"
           @pointerenter="updateCoordinateHud"
           @pointerdown="handleHeatmapPointerDown"
           @pointermove="handleHeatmapPointerMove"
@@ -559,11 +695,37 @@ onBeforeUnmount(() => {
         />
         <div
           v-if="coordinateHud.visible"
+          class="map-inspection-circle"
+          :style="inspectionBrushStyle"
+          aria-hidden="true"
+        ></div>
+        <div
+          v-if="coordinateHud.visible"
           class="map-coordinate-hud"
           :style="coordinateHudStyle"
           aria-hidden="true"
         >
           {{ coordinateHudLabel }}
+        </div>
+        <div
+          v-if="coordinateHud.visible"
+          class="map-area-stats-hud"
+          :style="coordinateHudStyle"
+          aria-hidden="true"
+        >
+          <div class="area-stats-title">Area · R {{ Math.round(inspectionRadius) }}</div>
+          <div class="area-stats-grid">
+            <span>Events</span>
+            <strong>{{ inspectionStats.events }}</strong>
+            <span>Combat</span>
+            <strong>{{ inspectionStats.combat }}</strong>
+            <span>Deaths</span>
+            <strong>{{ inspectionStats.deaths }}</strong>
+            <span>Loot</span>
+            <strong>{{ inspectionStats.loot }}</strong>
+            <span>Travel</span>
+            <strong>{{ inspectionStats.travel }}</strong>
+          </div>
         </div>
         <div
           v-if="zoomHud.visible"
@@ -757,7 +919,7 @@ onBeforeUnmount(() => {
               <strong>{{ filteredMatches.length }}</strong>
             </div>
             <div class="info-item">
-              <span>Events</span>
+              <span>Selected Points</span>
               <strong>{{ heatmapPoints.length }}</strong>
             </div>
             <div class="info-item">
@@ -767,6 +929,34 @@ onBeforeUnmount(() => {
             <div class="info-item">
               <span>Map</span>
               <strong>{{ selectedMap }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Map Events</span>
+              <strong>{{ fullMapStats.events }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Combat</span>
+              <strong>{{ fullMapStats.combat }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Deaths</span>
+              <strong>{{ fullMapStats.deaths }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Loot</span>
+              <strong>{{ fullMapStats.loot }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Travel</span>
+              <strong>{{ fullMapStats.travel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Player Travel</span>
+              <strong>{{ fullMapStats.playerTravel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Bot Travel</span>
+              <strong>{{ fullMapStats.botTravel }}</strong>
             </div>
           </div>
         </section>

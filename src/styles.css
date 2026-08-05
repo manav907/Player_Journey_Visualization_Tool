@@ -1056,6 +1056,58 @@ body {
   white-space: nowrap;
 }
 
+.map-inspection-circle {
+  position: absolute;
+  z-index: 2;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(248, 250, 252, 0.9);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 1px rgba(37, 99, 235, 0.72),
+    0 0 18px rgba(37, 99, 235, 0.22);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.map-area-stats-hud {
+  position: absolute;
+  z-index: 2;
+  min-width: 136px;
+  padding: 8px 10px;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.22);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  pointer-events: none;
+  transform: translate(14px, 34px);
+  user-select: none;
+}
+
+.area-stats-title {
+  margin-bottom: 6px;
+  color: #cbd5e1;
+  font-weight: 800;
+}
+
+.area-stats-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+}
+
+.area-stats-grid span {
+  color: #cbd5e1;
+}
+
+.area-stats-grid strong {
+  color: #ffffff;
+  text-align: right;
+}
+
 .timeline {
   display: grid;
   grid-template-columns: 1fr;

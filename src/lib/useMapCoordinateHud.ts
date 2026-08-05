@@ -36,7 +36,7 @@ export function useMapCoordinateHud(options: UseMapCoordinateHudOptions) {
     return `X ${mapX} · Y ${mapY}`;
   });
 
-  function updateCoordinateHud(event: PointerEvent): void {
+  function updateCoordinateHud(event: MouseEvent | PointerEvent | WheelEvent): void {
     const canvas = options.canvasRef.value;
     if (!canvas) {
       hideCoordinateHud();
@@ -71,7 +71,7 @@ export function useMapCoordinateHud(options: UseMapCoordinateHudOptions) {
 
     coordinateHud.value = {
       visible: true,
-      x: clamp(pointer.x, 16, Math.max(16, rect.width - 112)),
+      x: clamp(pointer.x, 16, Math.max(16, rect.width - 170)),
       y: clamp(pointer.y, 20, Math.max(20, rect.height - 34)),
       mapX,
       mapY,
