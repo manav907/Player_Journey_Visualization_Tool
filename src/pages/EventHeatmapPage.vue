@@ -19,7 +19,6 @@ import {
   drawReplayHeatmap,
   formatHeatmapOpacityLabel,
   getReplayHeatmapFilterColor,
-  getReplayHeatmapFilterEvents,
   getReplayHeatmapFilterIconEvent,
   getReplayHeatmapFilterLabel,
   getReplayHeatmapFilterPlayerType,
@@ -222,12 +221,11 @@ const filteredMatches = computed(() => {
 
 const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
   const points: ReplayHeatmapPoint[] = [];
-  const selectedEventSet = new Set(getReplayHeatmapFilterEvents(selectedEvent.value));
 
   for (const match of filteredMatches.value) {
     points.push(
       ...getReplayHeatmapPoints(match, {
-        selectedEvents: selectedEventSet,
+        filterName: selectedEvent.value,
         filter: shouldIncludeHeatmapSourceEvent,
       }),
     );
@@ -320,26 +318,36 @@ const eventCounts = computed(() => {
   const counts = Object.fromEntries(heatmapEvents.map((event) => [event, 0])) as Record<ReplayHeatmapFilterName, number>;
 
   for (const match of filteredMatches.value) {
-    for (const event of match.events) {
-      if (shouldIncludeHeatmapSourceEvent(event)) {
-        if (isReplayHeatmapEventName(event.event)) {
-          counts[event.event] += 1;
-        }
-        if (isReplayCombatZoneEvent(event.event)) {
-          counts.CombatZones += 1;
-        }
-        if (event.event === 'Loot' || isReplayCombatZoneEvent(event.event)) {
-          counts.LootToCombat += 1;
-        }
-        if (event.event === 'Position') {
-          counts.PlayerTravel += 1;
-          counts.AllEntityTravel += 1;
-        } else if (event.event === 'BotPosition') {
-          counts.BotTravel += 1;
-          counts.AllEntityTravel += 1;
-        }
+    for (const point of getReplayHeatmapPoints(match, { filter: shouldIncludeHeatmapSourceEvent })) {
+      if (isReplayHeatmapEventName(point.event)) {
+        counts[point.event] += 1;
+      }
+      if (isReplayCombatZoneEvent(point.event)) {
+        counts.CombatZones += 1;
+      }
+      if (point.event === 'Loot' || isReplayCombatZoneEvent(point.event)) {
+        counts.LootToCombat += 1;
+      }
+      if (point.event === 'Position') {
+        counts.PlayerTravel += 1;
+        counts.AllEntityTravel += 1;
+      } else if (point.event === 'BotPosition') {
+        counts.BotTravel += 1;
+        counts.AllEntityTravel += 1;
       }
     }
+    counts.PlayerSpawns += getReplayHeatmapPoints(match, {
+      filterName: 'PlayerSpawns',
+      filter: shouldIncludeHeatmapSourceEvent,
+    }).length;
+    counts.BotSpawns += getReplayHeatmapPoints(match, {
+      filterName: 'BotSpawns',
+      filter: shouldIncludeHeatmapSourceEvent,
+    }).length;
+    counts.AllEntitySpawns += getReplayHeatmapPoints(match, {
+      filterName: 'AllEntitySpawns',
+      filter: shouldIncludeHeatmapSourceEvent,
+    }).length;
   }
 
   return counts;

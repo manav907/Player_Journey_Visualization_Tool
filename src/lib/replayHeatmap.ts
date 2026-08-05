@@ -2,7 +2,13 @@ import { getReplayEventColor, type ReplayIconEventName } from './replayIconStyle
 import type { PlayerType, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
 export type ReplayHeatmapTravelFilterName = 'PlayerTravel' | 'BotTravel' | 'AllEntityTravel';
-export type ReplayHeatmapFilterName = ReplayIconEventName | 'CombatZones' | 'LootToCombat' | ReplayHeatmapTravelFilterName;
+export type ReplayHeatmapSpawnFilterName = 'PlayerSpawns' | 'BotSpawns' | 'AllEntitySpawns';
+export type ReplayHeatmapFilterName =
+  | ReplayIconEventName
+  | 'CombatZones'
+  | 'LootToCombat'
+  | ReplayHeatmapTravelFilterName
+  | ReplayHeatmapSpawnFilterName;
 export type ReplayHeatmapPointEventName = ReplayIconEventName | 'Position' | 'BotPosition';
 
 export interface ReplayHeatmapPoint {
@@ -77,6 +83,11 @@ export const REPLAY_HEATMAP_TRAVEL_FILTERS = [
   'BotTravel',
   'AllEntityTravel',
 ] as const satisfies readonly ReplayHeatmapTravelFilterName[];
+export const REPLAY_HEATMAP_SPAWN_FILTERS = [
+  'PlayerSpawns',
+  'BotSpawns',
+  'AllEntitySpawns',
+] as const satisfies readonly ReplayHeatmapSpawnFilterName[];
 export const REPLAY_HEATMAP_POSITION_EVENTS = [
   'Position',
   'BotPosition',
@@ -85,6 +96,7 @@ export const REPLAY_HEATMAP_FILTERS = [
   ...REPLAY_HEATMAP_EVENTS,
   'CombatZones',
   'LootToCombat',
+  ...REPLAY_HEATMAP_SPAWN_FILTERS,
   ...REPLAY_HEATMAP_TRAVEL_FILTERS,
 ] as const satisfies readonly ReplayHeatmapFilterName[];
 export const combatZonesHeatmapColor = '#ef4444';
@@ -93,6 +105,9 @@ export const lootToCombatHeatmapColdColor = '#f97316';
 export const playerTravelHeatmapColor = '#2563eb';
 export const botTravelHeatmapColor = '#f59e0b';
 export const allEntityTravelHeatmapColor = '#64748b';
+export const playerSpawnHeatmapColor = '#10b981';
+export const botSpawnHeatmapColor = '#f59e0b';
+export const allEntitySpawnHeatmapColor = '#14b8a6';
 export const heatmapControlHelpText = {
   dateRange: 'Controls which source-data days are included in the standalone heatmap.',
   opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
@@ -135,11 +150,23 @@ export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName
     return ['Position'];
   }
 
+  if (filterName === 'PlayerSpawns') {
+    return ['Position'];
+  }
+
   if (filterName === 'BotTravel') {
     return ['BotPosition'];
   }
 
+  if (filterName === 'BotSpawns') {
+    return ['BotPosition'];
+  }
+
   if (filterName === 'AllEntityTravel') {
+    return ['Position', 'BotPosition'];
+  }
+
+  if (filterName === 'AllEntitySpawns') {
     return ['Position', 'BotPosition'];
   }
 
@@ -155,7 +182,7 @@ export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterN
     return 'Loot';
   }
 
-  if (isReplayTravelHeatmapFilter(filterName)) {
+  if (isReplayTravelHeatmapFilter(filterName) || isReplaySpawnHeatmapFilter(filterName)) {
     return undefined;
   }
 
@@ -163,11 +190,16 @@ export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterN
 }
 
 export function getReplayHeatmapFilterPlayerType(filterName: ReplayHeatmapFilterName): PlayerType | undefined {
-  if (filterName === 'PlayerTravel' || filterName === 'AllEntityTravel') {
+  if (
+    filterName === 'PlayerTravel' ||
+    filterName === 'AllEntityTravel' ||
+    filterName === 'PlayerSpawns' ||
+    filterName === 'AllEntitySpawns'
+  ) {
     return 'human';
   }
 
-  if (filterName === 'BotTravel') {
+  if (filterName === 'BotTravel' || filterName === 'BotSpawns') {
     return 'bot';
   }
 
@@ -181,6 +213,18 @@ export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName)
 
   if (filterName === 'LootToCombat') {
     return 'Loot to Combat';
+  }
+
+  if (filterName === 'PlayerSpawns') {
+    return 'Player Spawns';
+  }
+
+  if (filterName === 'BotSpawns') {
+    return 'Bot Spawns';
+  }
+
+  if (filterName === 'AllEntitySpawns') {
+    return 'All Entity Spawns';
   }
 
   if (filterName === 'PlayerTravel') {
@@ -207,6 +251,18 @@ export function getReplayHeatmapFilterColor(filterName: ReplayHeatmapFilterName)
     return lootToCombatHeatmapHotColor;
   }
 
+  if (filterName === 'PlayerSpawns') {
+    return playerSpawnHeatmapColor;
+  }
+
+  if (filterName === 'BotSpawns') {
+    return botSpawnHeatmapColor;
+  }
+
+  if (filterName === 'AllEntitySpawns') {
+    return allEntitySpawnHeatmapColor;
+  }
+
   if (filterName === 'PlayerTravel') {
     return playerTravelHeatmapColor;
   }
@@ -228,6 +284,10 @@ export function isReplayLootToCombatFilter(filterName: ReplayHeatmapFilterName):
 
 export function isReplayTravelHeatmapFilter(filterName: ReplayHeatmapFilterName): filterName is ReplayHeatmapTravelFilterName {
   return filterName === 'PlayerTravel' || filterName === 'BotTravel' || filterName === 'AllEntityTravel';
+}
+
+export function isReplaySpawnHeatmapFilter(filterName: ReplayHeatmapFilterName): filterName is ReplayHeatmapSpawnFilterName {
+  return filterName === 'PlayerSpawns' || filterName === 'BotSpawns' || filterName === 'AllEntitySpawns';
 }
 
 export function isReplayHeatmapEventName(eventName: ReplayEventName): eventName is ReplayIconEventName {
@@ -252,20 +312,32 @@ export function getReplayHeatmapPoints(
     currentTime?: number;
     selectedPlayerIds?: ReadonlySet<string>;
     selectedEvents?: ReadonlySet<ReplayEventName>;
+    filterName?: ReplayHeatmapFilterName;
     filter?: (event: ReplayEvent & { event: ReplayHeatmapPointEventName }) => boolean;
   } = {},
 ): ReplayHeatmapPoint[] {
   const points: ReplayHeatmapPoint[] = [];
+  const filterEvents = options.filterName ? new Set(getReplayHeatmapFilterEvents(options.filterName)) : undefined;
+  const isSpawnFilter = options.filterName ? isReplaySpawnHeatmapFilter(options.filterName) : false;
+  const spawnedPlayerIds = new Set<string>();
 
   for (const event of match.events) {
     if (
       !isReplayHeatmapPointEvent(event) ||
       (typeof options.currentTime === 'number' && event.t > options.currentTime) ||
       (options.selectedPlayerIds && !options.selectedPlayerIds.has(event.playerId)) ||
-      (options.selectedEvents && !options.selectedEvents.has(event.event)) ||
+      (filterEvents && !filterEvents.has(event.event)) ||
+      (!filterEvents && options.selectedEvents && !options.selectedEvents.has(event.event)) ||
       (options.filter && !options.filter(event))
     ) {
       continue;
+    }
+
+    if (isSpawnFilter) {
+      if (spawnedPlayerIds.has(event.playerId)) {
+        continue;
+      }
+      spawnedPlayerIds.add(event.playerId);
     }
 
     points.push({

@@ -368,7 +368,7 @@ const heatmapPoints = computed(() => {
 
   return getReplayHeatmapPoints(match, {
     selectedPlayerIds: selectedPlayerSet.value,
-    selectedEvents: selectedEventSet.value,
+    filterName: selectedHeatmapEvent.value,
   });
 });
 const entityRows = computed<EntityRow[]>(() =>

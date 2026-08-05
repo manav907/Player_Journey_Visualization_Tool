@@ -52,6 +52,9 @@ HEATMAP_FILTERS = {
     "Loot",
     "CombatZones",
     "LootToCombat",
+    "PlayerSpawns",
+    "BotSpawns",
+    "AllEntitySpawns",
     "PlayerTravel",
     "BotTravel",
     "AllEntityTravel",
@@ -119,13 +122,13 @@ def main() -> None:
         raise SystemExit("Provide either --x and --y, or at least one --point.")
 
     full_points = [point for match in matches for point in get_heatmap_points(match)]
-    selected_full_points = [point for point in full_points if point["event"] in events_for_filter(args.filter)]
+    selected_full_points = selected_points_for_filter(full_points, args.filter)
     full_summary = summarize_points(full_points)
     results = []
 
     for probe in probes:
         area_points = filter_points_in_radius(full_points, probe)
-        selected_area_points = [point for point in area_points if point["event"] in events_for_filter(args.filter)]
+        selected_area_points = filter_points_in_radius(selected_full_points, probe)
         area_summary = summarize_points(area_points)
         results.append(
             {
@@ -264,6 +267,7 @@ def get_heatmap_points(match: dict[str, Any]) -> list[dict[str, Any]]:
                 "py": float(event["py"]),
                 "t": int(event["t"]),
                 "rawT": int(event.get("rawT") or 0),
+                "sequence": int(event.get("sequence") or 0),
             }
         )
     return points
@@ -285,11 +289,35 @@ def events_for_filter(filter_name: str) -> set[str]:
         return {"Loot", *COMBAT_EVENTS}
     if filter_name == "PlayerTravel":
         return {"Position"}
+    if filter_name == "PlayerSpawns":
+        return {"Position"}
     if filter_name == "BotTravel":
+        return {"BotPosition"}
+    if filter_name == "BotSpawns":
         return {"BotPosition"}
     if filter_name == "AllEntityTravel":
         return set(POSITION_EVENTS)
+    if filter_name == "AllEntitySpawns":
+        return set(POSITION_EVENTS)
     return {filter_name}
+
+
+def selected_points_for_filter(points: list[dict[str, Any]], filter_name: str) -> list[dict[str, Any]]:
+    selected_events = events_for_filter(filter_name)
+    selected = [point for point in points if point["event"] in selected_events]
+    if filter_name not in {"PlayerSpawns", "BotSpawns", "AllEntitySpawns"}:
+        return selected
+
+    spawned_player_ids: set[tuple[str, str]] = set()
+    spawn_points = []
+    for point in sorted(selected, key=lambda item: (item["matchId"], item["sequence"], item["t"])):
+        spawn_key = (point["matchId"], point["playerId"])
+        if spawn_key in spawned_player_ids:
+            continue
+        spawned_player_ids.add(spawn_key)
+        spawn_points.append(point)
+
+    return spawn_points
 
 
 def filter_points_in_radius(points: list[dict[str, Any]], probe: AreaProbe) -> list[dict[str, Any]]:

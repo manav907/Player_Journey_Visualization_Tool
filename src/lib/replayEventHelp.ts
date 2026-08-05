@@ -5,6 +5,9 @@ export type ReplayEventHelpName =
   | ReplayIconEventName
   | 'CombatZones'
   | 'LootToCombat'
+  | 'PlayerSpawns'
+  | 'BotSpawns'
+  | 'AllEntitySpawns'
   | 'PlayerTravel'
   | 'BotTravel'
   | 'AllEntityTravel';
@@ -84,6 +87,30 @@ export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry
     readAs: 'Blue areas are loot-dominant, orange areas are combat-dominant, and pale areas are more balanced.',
     doNotAssume: 'This is not player exposure normalized, and it does not include storm deaths as combat.',
     useFor: 'Finding safe loot pockets, contested loot zones, and low-value danger areas.',
+  },
+  PlayerSpawns: {
+    label: 'Player Spawns',
+    code: 'First Position',
+    summary: "A spawn-location heatmap built from each human player's first Position row.",
+    readAs: 'Each point is the first observed human player position in a match.',
+    doNotAssume: 'This is first observed telemetry, not necessarily the exact game-engine spawn transform.',
+    useFor: 'Reviewing human spawn distribution, early route exposure, and initial map coverage.',
+  },
+  BotSpawns: {
+    label: 'Bot Spawns',
+    code: 'First BotPosition',
+    summary: "A spawn-location heatmap built from each bot's first BotPosition row.",
+    readAs: 'Each point is the first observed bot position in a match.',
+    doNotAssume: 'This is first observed telemetry, not necessarily the exact game-engine spawn transform.',
+    useFor: 'Reviewing bot spawn distribution, patrol starts, and early bot pressure.',
+  },
+  AllEntitySpawns: {
+    label: 'All Entity Spawns',
+    code: 'First Position + BotPosition',
+    summary: 'A combined spawn-location heatmap for first observed human and bot position rows.',
+    readAs: 'Each point is the first observed position for one entity in one match.',
+    doNotAssume: 'This does not separate human spawn intent from bot setup unless inspected by player/bot spawn filters.',
+    useFor: 'Finding global spawn clustering, spawn overlap, and early-match density patterns.',
   },
   PlayerTravel: {
     label: 'Player Travel',
