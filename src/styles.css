@@ -393,12 +393,30 @@ body {
   grid-column: span 2;
 }
 
-.info-item span {
+.info-item > span {
   display: block;
   margin-bottom: 5px;
   color: #64748b;
   font-size: 12px;
   line-height: 1.2;
+}
+
+.info-item-label {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+}
+
+.info-item-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.info-item-help-icon {
+  font-size: 12px;
 }
 
 .info-item strong {

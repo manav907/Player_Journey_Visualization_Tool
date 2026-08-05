@@ -104,6 +104,18 @@ const heatmapSummaryHelpText =
 const coordinateHelpText = 'Shows map-space X/Y coordinates beside the cursor while hovering over the map.';
 const hoverStatsHelpText =
   'Shows the inspection circle and local area stats. Hold Alt and use the mouse wheel over the map to resize the area.';
+const summaryItemHelpText = {
+  matches: 'Matches on the selected map inside the selected date range.',
+  selectedPoints: 'Points drawn by the currently selected heatmap filter.',
+  dates: 'The active source folder date range for the heatmap.',
+  map: 'The selected minimap and telemetry map id.',
+  mapEvents: 'All supported non-travel event rows in the selected map and date range.',
+  combat: 'Combined combat signals: Kill, Killed, BotKill, and BotKilled. These are event signals, not full attacker-victim links.',
+  loot: 'Loot interaction rows in the selected map and date range.',
+  travel: 'All player and bot path samples in the selected map and date range.',
+  playerTravel: 'Human player position samples in the selected map and date range.',
+  botTravel: 'Bot position samples in the selected map and date range.',
+} as const;
 const areaStatsHudGap = 12;
 const areaStatsHudBelowOffset = 34;
 const areaStatsHudFallbackWidth = 190;
@@ -1014,47 +1026,113 @@ onBeforeUnmount(() => {
           </label>
           <div class="match-info-grid">
             <div class="info-item">
-              <span>Matches</span>
+              <span class="info-item-label">
+                <span>Matches</span>
+                <el-tooltip :content="summaryItemHelpText.matches" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Matches summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ filteredMatches.length }}</strong>
             </div>
             <div class="info-item">
-              <span>Selected Points</span>
+              <span class="info-item-label">
+                <span>Selected Points</span>
+                <el-tooltip :content="summaryItemHelpText.selectedPoints" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Selected points summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ heatmapPoints.length }}</strong>
             </div>
             <div class="info-item">
-              <span>Dates</span>
+              <span class="info-item-label">
+                <span>Dates</span>
+                <el-tooltip :content="summaryItemHelpText.dates" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Dates summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ selectedDateLabel }}</strong>
             </div>
             <div class="info-item">
-              <span>Map</span>
+              <span class="info-item-label">
+                <span>Map</span>
+                <el-tooltip :content="summaryItemHelpText.map" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Map summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ selectedMap }}</strong>
             </div>
             <div class="info-item">
-              <span>Map Events</span>
+              <span class="info-item-label">
+                <span>Map Events</span>
+                <el-tooltip :content="summaryItemHelpText.mapEvents" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Map events summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.events }}</strong>
             </div>
             <div class="info-item">
-              <span>Combat</span>
+              <span class="info-item-label">
+                <span>Combat</span>
+                <el-tooltip :content="summaryItemHelpText.combat" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Combat summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.combat }}</strong>
             </div>
             <div class="info-item">
-              <span>Deaths</span>
-              <strong>{{ fullMapStats.deaths }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Loot</span>
+              <span class="info-item-label">
+                <span>Loot</span>
+                <el-tooltip :content="summaryItemHelpText.loot" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Loot summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.loot }}</strong>
             </div>
             <div class="info-item">
-              <span>Travel</span>
+              <span class="info-item-label">
+                <span>Travel</span>
+                <el-tooltip :content="summaryItemHelpText.travel" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Travel summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.travel }}</strong>
             </div>
             <div class="info-item">
-              <span>Player Travel</span>
+              <span class="info-item-label">
+                <span>Player Travel</span>
+                <el-tooltip :content="summaryItemHelpText.playerTravel" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Player travel summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.playerTravel }}</strong>
             </div>
             <div class="info-item">
-              <span>Bot Travel</span>
+              <span class="info-item-label">
+                <span>Bot Travel</span>
+                <el-tooltip :content="summaryItemHelpText.botTravel" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Bot travel summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
               <strong>{{ fullMapStats.botTravel }}</strong>
             </div>
           </div>
