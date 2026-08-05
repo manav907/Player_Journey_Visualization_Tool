@@ -172,7 +172,7 @@ function getReplayHeatmapLayer(
   const resolution = normalizeResolution(options.resolution);
   const radius = normalizeRadius(options.size, resolution);
   const brightness = clamp((options.brightness ?? defaultHeatmapBrightness) / 100, 0, maxHeatmapBrightness / 100);
-  const threshold = clamp((options.threshold ?? 5) / 100, 0, 0.85);
+  const threshold = clamp((options.threshold ?? 5) / 100, 0, 1);
   if (brightness <= 0) {
     return undefined;
   }

@@ -593,7 +593,7 @@ onBeforeUnmount(() => {
             </label>
             <span class="selected-count">{{ heatmapSize }}</span>
           </div>
-          <el-slider v-model="heatmapSize" :min="8" :max="180" :step="1" />
+          <el-slider v-model="heatmapSize" :min="8" :max="50" :step="1" />
         </section>
 
         <section class="control-block">
@@ -629,7 +629,7 @@ onBeforeUnmount(() => {
             </label>
             <span class="selected-count">{{ heatmapThreshold }}%</span>
           </div>
-          <el-slider v-model="heatmapThreshold" :min="0" :max="85" :step="1" />
+          <el-slider v-model="heatmapThreshold" :min="0" :max="100" :step="1" />
         </section>
 
         <section class="control-block match-info-block">
