@@ -9,7 +9,7 @@ const heatmapMapImageCache = new Map<string, HeatmapMapImageEntry>();
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect, type CSSProperties } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, InfoFilled, Switch } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
@@ -119,8 +119,10 @@ const monthOrder: Record<string, number> = {
 };
 
 const router = useRouter();
+const route = useRoute();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
+const selectedMatchId = ref('');
 const {
   selectedHeatmapEvent: selectedEvent,
   canQuickToggleHeatmapEvent,
@@ -142,6 +144,7 @@ const hoverStatsHelpText =
   'Shows the inspection circle and local area stats. Hold Alt and use the mouse wheel over the map to resize the area.';
 const summaryItemHelpText = {
   matches: 'Matches on the selected map inside the selected date range.',
+  match: 'Single selected match id. All means the heatmap uses the selected map and date range.',
   selectedPoints: 'Points drawn by the currently selected heatmap filter.',
   dates: 'The active source folder date range for the heatmap.',
   map: 'The selected minimap and telemetry map id.',
@@ -228,6 +231,20 @@ const mapOptions = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label));
 });
 
+const matchOptions = computed(() =>
+  matches.value
+    .map((match) => {
+      const area = match.area ?? match.mapLabel;
+      return {
+        value: match.id,
+        label: `${area} | ${match.id}`,
+      };
+    })
+    .sort((left, right) => left.label.localeCompare(right.label)),
+);
+
+const selectedMatch = computed(() => matches.value.find((match) => match.id === selectedMatchId.value));
+
 const dataDays = computed<DataDay[]>(() => {
   const days = new Map<string, DataDay>();
   for (const match of matches.value) {
@@ -248,6 +265,10 @@ const selectedDateKeys = computed(() => {
 });
 
 const filteredMatches = computed(() => {
+  if (selectedMatch.value) {
+    return [selectedMatch.value];
+  }
+
   if (!selectedMap.value) {
     return [];
   }
@@ -442,8 +463,36 @@ const selectedDateLabel = computed(() => {
 });
 
 watchEffect(() => {
-  document.title = 'Event Heatmap | Player Journey Replay';
+  document.title = selectedMatchId.value
+    ? `${selectedMatchId.value} | Event Heatmap | Player Journey Replay`
+    : 'Event Heatmap | Player Journey Replay';
 });
+
+watch(
+  () => route.query.matchId,
+  (value) => {
+    const nextMatchId = getQueryString(value);
+    if (nextMatchId !== selectedMatchId.value) {
+      selectedMatchId.value = nextMatchId;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  [matches, () => selectedMatchId.value],
+  ([loadedMatches, matchId]) => {
+    if (!matchId || !loadedMatches.length) {
+      return;
+    }
+
+    if (!loadedMatches.some((match) => match.id === matchId)) {
+      selectedMatchId.value = '';
+      void replaceHeatmapMatchQuery('');
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   mapOptions,
@@ -468,6 +517,11 @@ watch(
       return;
     }
 
+    if (selectedMatch.value) {
+      selectDateRangeForMatch(selectedMatch.value);
+      return;
+    }
+
     const maxIndex = days.length - 1;
     const [start, end] = selectedDayRange.value;
     selectedDayRange.value = [Math.min(start, maxIndex), Math.min(Math.max(end, start), maxIndex)];
@@ -478,9 +532,59 @@ watch(
   { immediate: true },
 );
 
+watch(
+  selectedMatch,
+  (match) => {
+    if (!match) {
+      return;
+    }
+
+    selectedMap.value = match.mapId;
+    selectDateRangeForMatch(match);
+  },
+  { immediate: true },
+);
+
 watch(selectedMap, loadSelectedMapImage, { immediate: true });
 
 watch([heatmapPoints, selectedEvent, heatmapSize, heatmapOpacity, heatmapThreshold], queueRender, { deep: true });
+
+function handleMapChange(value: MapId | '' | undefined): void {
+  selectedMap.value = value ?? '';
+
+  if (selectedMatch.value && selectedMatch.value.mapId !== selectedMap.value) {
+    selectedMatchId.value = '';
+    void replaceHeatmapMatchQuery('');
+  }
+}
+
+function handleMatchChange(value: string | undefined): void {
+  selectedMatchId.value = value ?? '';
+  void replaceHeatmapMatchQuery(selectedMatchId.value);
+}
+
+async function replaceHeatmapMatchQuery(matchId: string): Promise<void> {
+  const nextQuery = { ...route.query };
+  if (matchId) {
+    nextQuery.matchId = matchId;
+  } else {
+    delete nextQuery.matchId;
+  }
+
+  await router.replace({ name: 'event-heatmap', query: nextQuery });
+}
+
+function selectDateRangeForMatch(match: ReplayMatch): void {
+  const indexes = (match.source?.folders ?? [])
+    .map((folder) => dataDays.value.findIndex((day) => day.key === folder))
+    .filter((index) => index >= 0);
+
+  if (!indexes.length) {
+    return;
+  }
+
+  selectedDayRange.value = [Math.min(...indexes), Math.max(...indexes)];
+}
 
 function queueRender(): void {
   renderRequestId += 1;
@@ -703,6 +807,18 @@ function parseDataDay(folder: string): DataDay | undefined {
     label: `${match[1]} ${day}`,
     order: month * 100 + day,
   };
+}
+
+function getQueryString(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return typeof value[0] === 'string' ? value[0] : '';
+  }
+
+  return '';
 }
 
 function shouldIncludeHeatmapSourceEvent(event: ReplayEvent): event is ReplayEvent & { event: ReplayHeatmapPointEventName } {
@@ -1206,8 +1322,23 @@ onBeforeUnmount(() => {
       <template v-else>
         <section class="control-block">
           <label class="field-label">Map</label>
-          <el-select v-model="selectedMap" class="full-width">
+          <el-select :model-value="selectedMap" class="full-width" @update:model-value="handleMapChange">
             <el-option v-for="option in mapOptions" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+        </section>
+
+        <section class="control-block">
+          <label class="field-label">Match</label>
+          <el-select
+            :model-value="selectedMatchId"
+            filterable
+            clearable
+            placeholder="All matches"
+            class="full-width"
+            @update:model-value="handleMatchChange"
+          >
+            <el-option label="All matches" value="" />
+            <el-option v-for="option in matchOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </section>
 
@@ -1393,6 +1524,17 @@ onBeforeUnmount(() => {
                 </el-tooltip>
               </span>
               <strong>{{ heatmapPoints.length }}</strong>
+            </div>
+            <div class="info-item wide">
+              <span class="info-item-label">
+                <span>Match</span>
+                <el-tooltip :content="summaryItemHelpText.match" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon info-item-help-icon" aria-label="Match summary help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
+              <strong>{{ selectedMatchId || 'All' }}</strong>
             </div>
             <div class="info-item">
               <span class="info-item-label">

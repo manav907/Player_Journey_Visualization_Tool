@@ -6,6 +6,7 @@ import {
   CaretBottom,
   CaretLeft,
   CaretRight,
+  DataAnalysis,
   CaretTop,
   InfoFilled,
   RefreshLeft,
@@ -85,10 +86,7 @@ const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
 const heatmapEventFilters = REPLAY_HEATMAP_FILTERS;
 const defaultReplayPointLimit = 50;
 const maxReplayPointLimit = 125;
-const viewModeOptions = [
-  { label: 'Replay', value: 'replay' },
-  { label: 'Heatmap', value: 'heatmap' },
-] as const;
+type MatchViewMode = 'replay' | 'heatmap';
 type ScoreboardSortColumn = 'liveScore' | 'finalScore';
 type ScoreSortDirection = 'asc' | 'desc';
 
@@ -109,7 +107,7 @@ const showTrails = ref(true);
 const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
-const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
+const viewMode = ref<MatchViewMode>('replay');
 const {
   selectedHeatmapEvent,
   canQuickToggleHeatmapEvent,
@@ -541,6 +539,10 @@ function resetPlayback(): void {
   currentTime.value = 0;
   hoveredReplayTarget.value = undefined;
   queueRender();
+}
+
+function openStandaloneHeatmap(): void {
+  void router.push({ name: 'event-heatmap', query: { matchId: matchId.value } });
 }
 
 function setAllVisiblePlayers(value: string | number | boolean): void {
@@ -1213,15 +1215,11 @@ onBeforeUnmount(() => {
       <aside class="replay-panel meta-panel">
         <section class="control-block match-side-header">
           <el-button :icon="ArrowLeft" @click="router.push({ name: 'matches' })">Matches</el-button>
+          <el-button :icon="DataAnalysis" @click="openStandaloneHeatmap">Heatmap</el-button>
           <div>
             <label class="field-label">Match</label>
             <strong>{{ matchId }}</strong>
           </div>
-        </section>
-
-        <section class="control-block">
-          <label class="field-label">View</label>
-          <el-segmented v-model="viewMode" :options="viewModeOptions" class="full-width" />
         </section>
 
         <section v-if="viewMode === 'replay'" class="control-block">
