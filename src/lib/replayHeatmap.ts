@@ -81,9 +81,9 @@ export const lootToCombatHeatmapHotColor = '#2563eb';
 export const lootToCombatHeatmapColdColor = '#f97316';
 export const heatmapControlHelpText = {
   dateRange: 'Controls which source-data days are included in the standalone heatmap.',
-  size: 'Controls how far each qualifying heat point spreads visually. It does not change which events pass threshold.',
   opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
   threshold: 'Filters out low-density areas using stable local event support. Higher values show only stronger heat areas.',
+  smoothing: 'Controls how far each qualifying heat point spreads into the density field. Higher values create smoother, broader heat areas.',
 } as const;
 const heatmapNormalizationPercentile = 0.985;
 const heatmapThresholdPercentile = 0.985;

@@ -1165,27 +1165,6 @@ onBeforeUnmount(() => {
             <div class="point-limit-row">
               <div class="block-header">
                 <span class="field-label-with-help">
-                  <span>Size</span>
-                  <el-tooltip :content="heatmapControlHelpText.size" placement="top" :show-after="180">
-                    <el-icon class="field-help-icon" aria-label="Size help">
-                      <InfoFilled />
-                    </el-icon>
-                  </el-tooltip>
-                </span>
-                <el-input-number
-                  v-model="heatmapSize"
-                  class="heatmap-manual-input"
-                  controls-position="right"
-                  :step="1"
-                  size="small"
-                  aria-label="Heatmap size"
-                />
-              </div>
-              <el-slider v-model="heatmapSizeSliderValue" :min="8" :max="50" :step="1" />
-            </div>
-            <div class="point-limit-row">
-              <div class="block-header">
-                <span class="field-label-with-help">
                   <span>Opacity</span>
                   <el-tooltip :content="heatmapControlHelpText.opacity" placement="top" :show-after="180">
                     <el-icon class="field-help-icon" aria-label="Opacity help">
@@ -1199,7 +1178,7 @@ onBeforeUnmount(() => {
                   controls-position="right"
                   :min="0"
                   :max="maxHeatmapOpacity"
-                  :step="10"
+                  :step="1"
                   size="small"
                   aria-label="Heatmap opacity"
                 />
@@ -1208,7 +1187,7 @@ onBeforeUnmount(() => {
                 v-model="heatmapOpacitySliderValue"
                 :min="0"
                 :max="maxHeatmapOpacity"
-                :step="10"
+                :step="1"
                 :format-tooltip="formatHeatmapOpacityLabel"
               />
             </div>
@@ -1232,6 +1211,27 @@ onBeforeUnmount(() => {
                 />
               </div>
               <el-slider v-model="heatmapThresholdSliderValue" :min="0" :max="100" :step="1" />
+            </div>
+            <div class="point-limit-row">
+              <div class="block-header">
+                <span class="field-label-with-help">
+                  <span>Smoothing</span>
+                  <el-tooltip :content="heatmapControlHelpText.smoothing" placement="top" :show-after="180">
+                    <el-icon class="field-help-icon" aria-label="Smoothing help">
+                      <InfoFilled />
+                    </el-icon>
+                  </el-tooltip>
+                </span>
+                <el-input-number
+                  v-model="heatmapSize"
+                  class="heatmap-manual-input"
+                  controls-position="right"
+                  :step="1"
+                  size="small"
+                  aria-label="Heatmap smoothing"
+                />
+              </div>
+              <el-slider v-model="heatmapSizeSliderValue" :min="8" :max="50" :step="1" />
             </div>
           </div>
         </section>
