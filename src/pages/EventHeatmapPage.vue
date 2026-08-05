@@ -146,11 +146,12 @@ const inspectionRadius = ref(96);
 const showMapCoordinates = ref(true);
 const showHoverStats = ref(true);
 const pinnedInspectionCursor = ref<{ mapX: number; mapY: number } | undefined>();
+const dragInspectionCursor = ref<{ mapX: number; mapY: number } | undefined>();
 const heatmapSummaryHelpText =
   'Full-map totals for the selected map and date range. Selected Points follows the active heatmap filter; the other totals include all supported event and travel samples.';
 const coordinateHelpText = 'Shows map-space X/Y coordinates beside the cursor while hovering over the map.';
 const hoverStatsHelpText =
-  'Shows the inspection circle and local area stats. Hold Alt and click the map to drop the stats cursor; hold Alt and use the mouse wheel to resize it.';
+  'Shows the inspection circle and local area stats. Hold Alt and drag on the map to place the stats cursor; release to drop it. Hold Alt and use the mouse wheel to resize it.';
 const summaryItemHelpText = {
   matches: 'Matches on the selected map inside the selected date range.',
   match: 'Single selected match id. All means the heatmap uses the selected map and date range.',
@@ -196,6 +197,7 @@ let resizeObserver: ResizeObserver | undefined;
 let mapImageLoadId = 0;
 let isPageMounted = false;
 let renderRequestId = 0;
+let inspectionCursorDragPointerId: number | undefined;
 
 const { zoomHud, zoomHudStyle, showZoomHud } = useMapZoomHud({ canvasRef });
 
@@ -234,6 +236,19 @@ const activeInspectionCursor = computed<InspectionCursor | undefined>(() => {
     return undefined;
   }
 
+  if (dragInspectionCursor.value) {
+    const screenPoint = getMapScreenPoint(dragInspectionCursor.value.mapX, dragInspectionCursor.value.mapY);
+    if (!screenPoint) {
+      return undefined;
+    }
+
+    return {
+      ...dragInspectionCursor.value,
+      ...screenPoint,
+      isPinned: true,
+    };
+  }
+
   if (pinnedInspectionCursor.value) {
     const screenPoint = getMapScreenPoint(pinnedInspectionCursor.value.mapX, pinnedInspectionCursor.value.mapY);
     if (!screenPoint) {
@@ -259,11 +274,13 @@ const activeInspectionCursor = computed<InspectionCursor | undefined>(() => {
     isPinned: false,
   };
 });
-const inspectionCursorModeLabel = computed(() => (pinnedInspectionCursor.value ? 'Dropped' : 'Preview'));
+const inspectionCursorModeLabel = computed(() =>
+  dragInspectionCursor.value ? 'Placing' : pinnedInspectionCursor.value ? 'Dropped' : 'Preview',
+);
 const inspectionEmptyText = computed(() =>
   pinnedInspectionCursor.value
     ? 'Dropped stats cursor is outside the visible map. Pan or zoom back to it, or clear the cursor.'
-    : 'Hover the map to preview stats, or hold Alt and click to drop the stats cursor.',
+    : 'Hover the map to preview stats, or hold Alt and drag to place the stats cursor.',
 );
 
 const mapOptions = computed(() => {
@@ -1127,12 +1144,9 @@ function handleHeatmapWheel(event: WheelEvent): void {
 function handleHeatmapPointerDown(event: PointerEvent): void {
   if (event.button === 0 && event.altKey) {
     event.preventDefault();
-    updateCoordinateHud(event);
-    if (coordinateHud.value.visible) {
-      pinnedInspectionCursor.value = {
-        mapX: coordinateHud.value.mapX,
-        mapY: coordinateHud.value.mapY,
-      };
+    if (updateDragInspectionCursor(event)) {
+      inspectionCursorDragPointerId = event.pointerId;
+      canvasRef.value?.setPointerCapture(event.pointerId);
     }
     return;
   }
@@ -1142,22 +1156,63 @@ function handleHeatmapPointerDown(event: PointerEvent): void {
 }
 
 function handleHeatmapPointerMove(event: PointerEvent): void {
+  if (event.pointerId === inspectionCursorDragPointerId) {
+    event.preventDefault();
+    updateDragInspectionCursor(event);
+    return;
+  }
+
   handleCanvasPointerMove(event);
   updateCoordinateHud(event);
 }
 
 function handleHeatmapPointerEnd(event: PointerEvent): void {
+  if (event.pointerId === inspectionCursorDragPointerId) {
+    event.preventDefault();
+    updateDragInspectionCursor(event);
+    if (dragInspectionCursor.value) {
+      pinnedInspectionCursor.value = dragInspectionCursor.value;
+    }
+    dragInspectionCursor.value = undefined;
+    inspectionCursorDragPointerId = undefined;
+    if (canvasRef.value?.hasPointerCapture(event.pointerId)) {
+      canvasRef.value.releasePointerCapture(event.pointerId);
+    }
+    updateCoordinateHud(event);
+    return;
+  }
+
   handleCanvasPointerEnd(event);
   updateCoordinateHud(event);
 }
 
 function handleHeatmapPointerCancel(event: PointerEvent): void {
+  if (event.pointerId === inspectionCursorDragPointerId) {
+    dragInspectionCursor.value = undefined;
+    inspectionCursorDragPointerId = undefined;
+  }
+
   handleCanvasPointerEnd(event);
   hideCoordinateHud();
 }
 
+function updateDragInspectionCursor(event: PointerEvent): boolean {
+  updateCoordinateHud(event);
+  if (!coordinateHud.value.visible) {
+    return false;
+  }
+
+  dragInspectionCursor.value = {
+    mapX: coordinateHud.value.mapX,
+    mapY: coordinateHud.value.mapY,
+  };
+  return true;
+}
+
 function clearInspectionCursor(): void {
   pinnedInspectionCursor.value = undefined;
+  dragInspectionCursor.value = undefined;
+  inspectionCursorDragPointerId = undefined;
 }
 
 onMounted(async () => {
@@ -1222,7 +1277,7 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <div class="area-stats-title">{{ inspectionCursorModeLabel }} Area · R {{ Math.round(inspectionRadius) }}</div>
-          <div class="area-stats-tip">Alt + wheel to resize · Alt + click to drop</div>
+          <div class="area-stats-tip">Alt + drag to place · Alt + wheel to resize</div>
           <div class="area-stats-grid">
             <span>Events</span>
             <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
