@@ -440,11 +440,42 @@ body {
   overflow: hidden;
 }
 
+.inspector-stat-grid-compact {
+  margin-bottom: 10px;
+}
+
 .inspector-note {
   margin: 0 0 10px;
   color: #64748b;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.spawn-split-list {
+  display: grid;
+  gap: 12px;
+}
+
+.spawn-stat-group {
+  min-width: 0;
+}
+
+.spawn-stat-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.spawn-stat-group-header strong {
+  color: #172033;
+  font-variant-numeric: tabular-nums;
 }
 
 .referenced-files {

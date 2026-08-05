@@ -73,10 +73,8 @@ interface SpawnEntityOutcome {
   hasDeathSignal: boolean;
 }
 
-interface SpawnOutcomeStats {
-  entities: number;
-  humans: number;
-  bots: number;
+interface SpawnOutcomeGroupStats {
+  count: number;
   matches: number;
   deathSignalEntities: number;
   avgObservedMs: number;
@@ -84,6 +82,18 @@ interface SpawnOutcomeStats {
   avgLoot: number;
   avgCombat: number;
   avgTravel: number;
+}
+
+interface SpawnOutcomeStats {
+  entities: SpawnOutcomeGroupStats;
+  players: SpawnOutcomeGroupStats;
+  bots: SpawnOutcomeGroupStats;
+}
+
+interface SpawnOutcomeDisplayGroup {
+  key: string;
+  label: string;
+  stats: SpawnOutcomeGroupStats;
 }
 
 const mapSources: Record<MapId, string> = {
@@ -323,6 +333,9 @@ const areaSpawnStats = computed(() => {
     ),
   );
 });
+
+const areaSpawnStatGroups = computed(() => getSpawnOutcomeDisplayGroups(areaSpawnStats.value));
+const fullSpawnStatGroups = computed(() => getSpawnOutcomeDisplayGroups(fullSpawnStats.value));
 
 const inspectionBrushStyle = computed<CSSProperties>(() => {
   const canvas = canvasRef.value;
@@ -749,18 +762,30 @@ function summarizeInspectionStats(points: ReplayHeatmapPoint[]): HeatmapInspecti
 }
 
 function summarizeSpawnOutcomes(outcomes: SpawnEntityOutcome[]): SpawnOutcomeStats {
+  return {
+    entities: summarizeSpawnOutcomeGroup(outcomes),
+    players: summarizeSpawnOutcomeGroup(outcomes.filter((outcome) => outcome.playerType === 'human')),
+    bots: summarizeSpawnOutcomeGroup(outcomes.filter((outcome) => outcome.playerType === 'bot')),
+  };
+}
+
+function emptySpawnOutcomeStats(): SpawnOutcomeStats {
+  return {
+    entities: emptySpawnOutcomeGroupStats(),
+    players: emptySpawnOutcomeGroupStats(),
+    bots: emptySpawnOutcomeGroupStats(),
+  };
+}
+
+function summarizeSpawnOutcomeGroup(outcomes: SpawnEntityOutcome[]): SpawnOutcomeGroupStats {
   if (!outcomes.length) {
-    return emptySpawnOutcomeStats();
+    return emptySpawnOutcomeGroupStats();
   }
 
   const matches = new Set(outcomes.map((outcome) => outcome.matchId));
-  const humans = outcomes.filter((outcome) => outcome.playerType === 'human').length;
-  const bots = outcomes.length - humans;
 
   return {
-    entities: outcomes.length,
-    humans,
-    bots,
+    count: outcomes.length,
     matches: matches.size,
     deathSignalEntities: outcomes.filter((outcome) => outcome.hasDeathSignal).length,
     avgObservedMs: average(outcomes.map((outcome) => outcome.observedMs)),
@@ -771,11 +796,9 @@ function summarizeSpawnOutcomes(outcomes: SpawnEntityOutcome[]): SpawnOutcomeSta
   };
 }
 
-function emptySpawnOutcomeStats(): SpawnOutcomeStats {
+function emptySpawnOutcomeGroupStats(): SpawnOutcomeGroupStats {
   return {
-    entities: 0,
-    humans: 0,
-    bots: 0,
+    count: 0,
     matches: 0,
     deathSignalEntities: 0,
     avgObservedMs: 0,
@@ -784,6 +807,14 @@ function emptySpawnOutcomeStats(): SpawnOutcomeStats {
     avgCombat: 0,
     avgTravel: 0,
   };
+}
+
+function getSpawnOutcomeDisplayGroups(stats: SpawnOutcomeStats): SpawnOutcomeDisplayGroup[] {
+  return [
+    { key: 'entities', label: 'Entities', stats: stats.entities },
+    { key: 'players', label: 'Players', stats: stats.players },
+    { key: 'bots', label: 'Bots', stats: stats.bots },
+  ];
 }
 
 function emptyInspectionStats(): HeatmapInspectionStats {
@@ -1043,47 +1074,49 @@ onBeforeUnmount(() => {
             Survival uses first observed spawn position to first death signal, or last observed telemetry when no death
             signal exists.
           </p>
-          <div class="inspector-stat-grid">
+          <div class="inspector-stat-grid inspector-stat-grid-compact">
             <div class="info-item">
-              <span>Spawn Entities</span>
-              <strong>{{ areaSpawnStats.entities }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Selected Points</span>
+              <span>Selected Spawn Points</span>
               <strong>{{ selectedAreaPointCount }}</strong>
             </div>
             <div class="info-item">
-              <span>Matches</span>
-              <strong>{{ areaSpawnStats.matches }}</strong>
+              <span>All Entities</span>
+              <strong>{{ areaSpawnStats.entities.count }}</strong>
             </div>
-            <div class="info-item">
-              <span>Humans / Bots</span>
-              <strong>{{ areaSpawnStats.humans }} / {{ areaSpawnStats.bots }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Avg Survival</span>
-              <strong>{{ formatDuration(areaSpawnStats.avgObservedMs) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Death Signal Share</span>
-              <strong>{{ formatPercent(areaSpawnStats.deathSignalEntities, areaSpawnStats.entities) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Avg Kills</span>
-              <strong>{{ formatAverageCount(areaSpawnStats.avgKills) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Avg Loot</span>
-              <strong>{{ formatAverageCount(areaSpawnStats.avgLoot) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Avg Combat</span>
-              <strong>{{ formatAverageCount(areaSpawnStats.avgCombat) }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Avg Travel Samples</span>
-              <strong>{{ formatAverageCount(areaSpawnStats.avgTravel) }}</strong>
-            </div>
+          </div>
+          <div class="spawn-split-list">
+            <section v-for="group in areaSpawnStatGroups" :key="group.key" class="spawn-stat-group">
+              <div class="spawn-stat-group-header">
+                <span>{{ group.label }}</span>
+                <strong>{{ group.stats.count }}</strong>
+              </div>
+              <div class="inspector-stat-grid">
+                <div class="info-item">
+                  <span>Matches</span>
+                  <strong>{{ group.stats.matches }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Avg Survival</span>
+                  <strong>{{ formatDuration(group.stats.avgObservedMs) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Death Signal Share</span>
+                  <strong>{{ formatPercent(group.stats.deathSignalEntities, group.stats.count) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Avg Kills</span>
+                  <strong>{{ formatAverageCount(group.stats.avgKills) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Avg Loot</span>
+                  <strong>{{ formatAverageCount(group.stats.avgLoot) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Avg Combat</span>
+                  <strong>{{ formatAverageCount(group.stats.avgCombat) }}</strong>
+                </div>
+              </div>
+            </section>
           </div>
         </template>
         <template v-else>
@@ -1119,33 +1152,41 @@ onBeforeUnmount(() => {
       <section v-if="isSpawnHeatmapSelected" class="control-block">
         <div class="block-header">
           <label class="field-label">Full-Map Spawn Baseline</label>
-          <span class="selected-count">{{ fullSpawnStats.entities }} entities</span>
+          <span class="selected-count">{{ fullSpawnStats.entities.count }} entities</span>
         </div>
-        <div class="inspector-stat-grid">
-          <div class="info-item">
-            <span>Matches</span>
-            <strong>{{ fullSpawnStats.matches }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Humans / Bots</span>
-            <strong>{{ fullSpawnStats.humans }} / {{ fullSpawnStats.bots }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Avg Survival</span>
-            <strong>{{ formatDuration(fullSpawnStats.avgObservedMs) }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Death Signal Share</span>
-            <strong>{{ formatPercent(fullSpawnStats.deathSignalEntities, fullSpawnStats.entities) }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Avg Kills</span>
-            <strong>{{ formatAverageCount(fullSpawnStats.avgKills) }}</strong>
-          </div>
-          <div class="info-item">
-            <span>Avg Loot</span>
-            <strong>{{ formatAverageCount(fullSpawnStats.avgLoot) }}</strong>
-          </div>
+        <div class="spawn-split-list">
+          <section v-for="group in fullSpawnStatGroups" :key="group.key" class="spawn-stat-group">
+            <div class="spawn-stat-group-header">
+              <span>{{ group.label }}</span>
+              <strong>{{ group.stats.count }}</strong>
+            </div>
+            <div class="inspector-stat-grid">
+              <div class="info-item">
+                <span>Matches</span>
+                <strong>{{ group.stats.matches }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Avg Survival</span>
+                <strong>{{ formatDuration(group.stats.avgObservedMs) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Death Signal Share</span>
+                <strong>{{ formatPercent(group.stats.deathSignalEntities, group.stats.count) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Avg Kills</span>
+                <strong>{{ formatAverageCount(group.stats.avgKills) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Avg Loot</span>
+                <strong>{{ formatAverageCount(group.stats.avgLoot) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Avg Combat</span>
+                <strong>{{ formatAverageCount(group.stats.avgCombat) }}</strong>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
     </aside>
