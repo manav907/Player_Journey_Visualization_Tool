@@ -25,10 +25,21 @@ export function useMapCoordinateHud(options: UseMapCoordinateHudOptions) {
     mapY: 0,
   });
 
-  const coordinateHudStyle = computed<CSSProperties>(() => ({
-    left: `${coordinateHud.value.x}px`,
-    top: `${coordinateHud.value.y}px`,
-  }));
+  const coordinateHudStyle = computed<CSSProperties>(() => {
+    const canvas = options.canvasRef.value;
+    if (!canvas) {
+      return {
+        left: `${coordinateHud.value.x}px`,
+        top: `${coordinateHud.value.y}px`,
+      };
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    return {
+      left: `${clamp(coordinateHud.value.x, 16, Math.max(16, rect.width - 110))}px`,
+      top: `${clamp(coordinateHud.value.y, 20, Math.max(20, rect.height - 34))}px`,
+    };
+  });
 
   const coordinateHudLabel = computed(() => {
     const mapX = Math.round(coordinateHud.value.mapX);
@@ -71,8 +82,8 @@ export function useMapCoordinateHud(options: UseMapCoordinateHudOptions) {
 
     coordinateHud.value = {
       visible: true,
-      x: clamp(pointer.x, 16, Math.max(16, rect.width - 190)),
-      y: clamp(pointer.y, 20, Math.max(20, rect.height - 34)),
+      x: pointer.x,
+      y: pointer.y,
       mapX,
       mapY,
     };

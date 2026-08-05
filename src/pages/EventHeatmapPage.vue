@@ -104,6 +104,10 @@ const heatmapSummaryHelpText =
 const coordinateHelpText = 'Shows map-space X/Y coordinates beside the cursor while hovering over the map.';
 const hoverStatsHelpText =
   'Shows the inspection circle and local area stats. Hold Alt and use the mouse wheel over the map to resize the area.';
+const areaStatsHudGap = 12;
+const areaStatsHudBelowOffset = 34;
+const areaStatsHudFallbackWidth = 190;
+const areaStatsHudFallbackHeight = 230;
 const heatmapSizeSliderValue = computed({
   get: () => clampFinite(heatmapSize.value, 8, 50),
   set: (value: number) => {
@@ -124,6 +128,7 @@ const heatmapThresholdSliderValue = computed({
 });
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
+const areaStatsHudRef = ref<HTMLElement | null>(null);
 const mapImage = ref<HTMLImageElement | undefined>();
 
 let renderFrame = 0;
@@ -261,6 +266,41 @@ const inspectionBrushStyle = computed<CSSProperties>(() => {
     top: `${centerY}px`,
     width: `${radius * 2}px`,
     height: `${radius * 2}px`,
+  };
+});
+
+const areaStatsHudStyle = computed<CSSProperties>(() => {
+  const canvas = canvasRef.value;
+  if (!canvas || !showHoverStats.value || !coordinateHud.value.visible) {
+    return {};
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const hud = areaStatsHudRef.value;
+  const panelWidth = hud?.offsetWidth || areaStatsHudFallbackWidth;
+  const panelHeight = hud?.offsetHeight || areaStatsHudFallbackHeight;
+  const rightCandidate = coordinateHud.value.x + areaStatsHudGap;
+  const leftCandidate = coordinateHud.value.x - panelWidth - areaStatsHudGap;
+  const belowCandidate = coordinateHud.value.y + areaStatsHudBelowOffset;
+  const aboveCandidate = coordinateHud.value.y - panelHeight - areaStatsHudGap;
+  const maxLeft = Math.max(areaStatsHudGap, rect.width - panelWidth - areaStatsHudGap);
+  const maxTop = Math.max(areaStatsHudGap, rect.height - panelHeight - areaStatsHudGap);
+  const left =
+    rightCandidate + panelWidth <= rect.width - areaStatsHudGap
+      ? rightCandidate
+      : leftCandidate >= areaStatsHudGap
+        ? leftCandidate
+        : clamp(coordinateHud.value.x - panelWidth / 2, areaStatsHudGap, maxLeft);
+  const top =
+    belowCandidate + panelHeight <= rect.height - areaStatsHudGap
+      ? belowCandidate
+      : aboveCandidate >= areaStatsHudGap
+        ? aboveCandidate
+        : clamp(coordinateHud.value.y - panelHeight / 2, areaStatsHudGap, maxTop);
+
+  return {
+    left: `${left}px`,
+    top: `${top}px`,
   };
 });
 
@@ -746,8 +786,9 @@ onBeforeUnmount(() => {
         </div>
         <div
           v-if="coordinateHud.visible && showHoverStats"
+          ref="areaStatsHudRef"
           class="map-area-stats-hud"
-          :style="coordinateHudStyle"
+          :style="areaStatsHudStyle"
           aria-hidden="true"
         >
           <div class="area-stats-title">Area · R {{ Math.round(inspectionRadius) }}</div>
