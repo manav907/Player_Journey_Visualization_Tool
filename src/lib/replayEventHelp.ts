@@ -1,7 +1,13 @@
 import type { ReplayIconEventName } from './replayIconStyles';
 import type { PlayerType } from '../types/replay';
 
-export type ReplayEventHelpName = ReplayIconEventName | 'CombatZones' | 'LootToCombat';
+export type ReplayEventHelpName =
+  | ReplayIconEventName
+  | 'CombatZones'
+  | 'LootToCombat'
+  | 'PlayerTravel'
+  | 'BotTravel'
+  | 'AllEntityTravel';
 
 export interface ReplayEventHelpEntry {
   label: string;
@@ -78,6 +84,30 @@ export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry
     readAs: 'Blue areas are loot-dominant, orange areas are combat-dominant, and pale areas are more balanced.',
     doNotAssume: 'This is not player exposure normalized, and it does not include storm deaths as combat.',
     useFor: 'Finding safe loot pockets, contested loot zones, and low-value danger areas.',
+  },
+  PlayerTravel: {
+    label: 'Player Travel',
+    code: 'Position',
+    summary: 'A path-density heatmap built from human player position samples.',
+    readAs: 'Hotter areas were crossed or occupied by more human player path samples.',
+    doNotAssume: 'This does not mean combat, loot, or intentional camping by itself.',
+    useFor: 'Finding common human routes, rotations, chokepoints, and underused map space.',
+  },
+  BotTravel: {
+    label: 'Bot Travel',
+    code: 'BotPosition',
+    summary: 'A path-density heatmap built from bot position samples.',
+    readAs: 'Hotter areas were crossed or occupied by more bot path samples.',
+    doNotAssume: 'This does not prove bot aggression, difficulty, or combat outcomes by itself.',
+    useFor: 'Reviewing bot patrol coverage, bot traffic lanes, and bot pressure near player routes.',
+  },
+  AllEntityTravel: {
+    label: 'All Entity Travel',
+    code: 'Position + BotPosition',
+    summary: 'A combined path-density heatmap for human and bot position samples.',
+    readAs: 'Hotter areas had more total entity movement or occupancy.',
+    doNotAssume: 'This does not separate human intent from bot pathing, and it is not weighted by entity importance.',
+    useFor: 'Finding global traffic corridors, quiet zones, and map areas that attract many entities.',
   },
 };
 

@@ -1,11 +1,12 @@
-import { REPLAY_EVENT_ICON_NAMES, getReplayEventColor, type ReplayIconEventName } from './replayIconStyles';
-import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
-import { POSITION_EVENTS } from './replayMatchState';
+import { getReplayEventColor, type ReplayIconEventName } from './replayIconStyles';
+import type { PlayerType, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
-export type ReplayHeatmapFilterName = ReplayIconEventName | 'CombatZones' | 'LootToCombat';
+export type ReplayHeatmapTravelFilterName = 'PlayerTravel' | 'BotTravel' | 'AllEntityTravel';
+export type ReplayHeatmapFilterName = ReplayIconEventName | 'CombatZones' | 'LootToCombat' | ReplayHeatmapTravelFilterName;
+export type ReplayHeatmapPointEventName = ReplayIconEventName | 'Position' | 'BotPosition';
 
 export interface ReplayHeatmapPoint {
-  event: ReplayIconEventName;
+  event: ReplayHeatmapPointEventName;
   px: number;
   py: number;
   playerId: string;
@@ -48,7 +49,7 @@ interface RatioHeatmapPalette {
 }
 
 interface RasterHeatmapPoint {
-  event: ReplayIconEventName;
+  event: ReplayHeatmapPointEventName;
   centerX: number;
   centerY: number;
 }
@@ -71,14 +72,27 @@ export const REPLAY_HEATMAP_COMBAT_ZONE_EVENTS = [
   'BotKill',
   'BotKilled',
 ] as const satisfies readonly ReplayIconEventName[];
+export const REPLAY_HEATMAP_TRAVEL_FILTERS = [
+  'PlayerTravel',
+  'BotTravel',
+  'AllEntityTravel',
+] as const satisfies readonly ReplayHeatmapTravelFilterName[];
+export const REPLAY_HEATMAP_POSITION_EVENTS = [
+  'Position',
+  'BotPosition',
+] as const satisfies readonly ReplayHeatmapPointEventName[];
 export const REPLAY_HEATMAP_FILTERS = [
   ...REPLAY_HEATMAP_EVENTS,
   'CombatZones',
   'LootToCombat',
+  ...REPLAY_HEATMAP_TRAVEL_FILTERS,
 ] as const satisfies readonly ReplayHeatmapFilterName[];
 export const combatZonesHeatmapColor = '#ef4444';
 export const lootToCombatHeatmapHotColor = '#2563eb';
 export const lootToCombatHeatmapColdColor = '#f97316';
+export const playerTravelHeatmapColor = '#2563eb';
+export const botTravelHeatmapColor = '#f59e0b';
+export const allEntityTravelHeatmapColor = '#64748b';
 export const heatmapControlHelpText = {
   dateRange: 'Controls which source-data days are included in the standalone heatmap.',
   opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
@@ -96,6 +110,10 @@ const densityHeatmapColorStops: HeatmapColorStop[] = [
 const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
 const replayHeatmapEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_EVENTS);
+const replayHeatmapPointEventSet = new Set<ReplayEventName>([
+  ...REPLAY_HEATMAP_EVENTS,
+  ...REPLAY_HEATMAP_POSITION_EVENTS,
+]);
 const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_COMBAT_ZONE_EVENTS);
 const replayHeatmapFilterSet = new Set<ReplayHeatmapFilterName>(REPLAY_HEATMAP_FILTERS);
 
@@ -104,7 +122,7 @@ export function formatHeatmapOpacityLabel(value: number): string {
   return `${displayValue}%`;
 }
 
-export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName): ReplayIconEventName[] {
+export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName): ReplayHeatmapPointEventName[] {
   if (filterName === 'CombatZones') {
     return [...REPLAY_HEATMAP_COMBAT_ZONE_EVENTS];
   }
@@ -113,10 +131,22 @@ export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName
     return ['Loot', ...REPLAY_HEATMAP_COMBAT_ZONE_EVENTS];
   }
 
+  if (filterName === 'PlayerTravel') {
+    return ['Position'];
+  }
+
+  if (filterName === 'BotTravel') {
+    return ['BotPosition'];
+  }
+
+  if (filterName === 'AllEntityTravel') {
+    return ['Position', 'BotPosition'];
+  }
+
   return [filterName];
 }
 
-export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterName): ReplayIconEventName {
+export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterName): ReplayEventName | undefined {
   if (filterName === 'CombatZones') {
     return 'Kill';
   }
@@ -125,7 +155,23 @@ export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterN
     return 'Loot';
   }
 
+  if (isReplayTravelHeatmapFilter(filterName)) {
+    return undefined;
+  }
+
   return filterName;
+}
+
+export function getReplayHeatmapFilterPlayerType(filterName: ReplayHeatmapFilterName): PlayerType | undefined {
+  if (filterName === 'PlayerTravel' || filterName === 'AllEntityTravel') {
+    return 'human';
+  }
+
+  if (filterName === 'BotTravel') {
+    return 'bot';
+  }
+
+  return undefined;
 }
 
 export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName): string {
@@ -135,6 +181,18 @@ export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName)
 
   if (filterName === 'LootToCombat') {
     return 'Loot to Combat';
+  }
+
+  if (filterName === 'PlayerTravel') {
+    return 'Player Travel';
+  }
+
+  if (filterName === 'BotTravel') {
+    return 'Bot Travel';
+  }
+
+  if (filterName === 'AllEntityTravel') {
+    return 'All Entity Travel';
   }
 
   return filterName;
@@ -149,6 +207,18 @@ export function getReplayHeatmapFilterColor(filterName: ReplayHeatmapFilterName)
     return lootToCombatHeatmapHotColor;
   }
 
+  if (filterName === 'PlayerTravel') {
+    return playerTravelHeatmapColor;
+  }
+
+  if (filterName === 'BotTravel') {
+    return botTravelHeatmapColor;
+  }
+
+  if (filterName === 'AllEntityTravel') {
+    return allEntityTravelHeatmapColor;
+  }
+
   return getReplayEventColor(filterName);
 }
 
@@ -156,8 +226,16 @@ export function isReplayLootToCombatFilter(filterName: ReplayHeatmapFilterName):
   return filterName === 'LootToCombat';
 }
 
+export function isReplayTravelHeatmapFilter(filterName: ReplayHeatmapFilterName): filterName is ReplayHeatmapTravelFilterName {
+  return filterName === 'PlayerTravel' || filterName === 'BotTravel' || filterName === 'AllEntityTravel';
+}
+
 export function isReplayHeatmapEventName(eventName: ReplayEventName): eventName is ReplayIconEventName {
   return replayHeatmapEventSet.has(eventName);
+}
+
+export function isReplayHeatmapPointEventName(eventName: ReplayEventName): eventName is ReplayHeatmapPointEventName {
+  return replayHeatmapPointEventSet.has(eventName);
 }
 
 export function isReplayHeatmapFilterName(value: unknown): value is ReplayHeatmapFilterName {
@@ -172,17 +250,16 @@ export function getReplayHeatmapPoints(
   match: ReplayMatch,
   options: {
     currentTime?: number;
-    selectedPlayerIds?: Set<string>;
-    selectedEvents?: Set<ReplayEventName>;
-    filter?: (event: ReplayEvent & { event: ReplayIconEventName }) => boolean;
+    selectedPlayerIds?: ReadonlySet<string>;
+    selectedEvents?: ReadonlySet<ReplayEventName>;
+    filter?: (event: ReplayEvent & { event: ReplayHeatmapPointEventName }) => boolean;
   } = {},
 ): ReplayHeatmapPoint[] {
   const points: ReplayHeatmapPoint[] = [];
 
   for (const event of match.events) {
     if (
-      !isReplayHeatmapEvent(event) ||
-      POSITION_EVENTS.has(event.event) ||
+      !isReplayHeatmapPointEvent(event) ||
       (typeof options.currentTime === 'number' && event.t > options.currentTime) ||
       (options.selectedPlayerIds && !options.selectedPlayerIds.has(event.playerId)) ||
       (options.selectedEvents && !options.selectedEvents.has(event.event)) ||
@@ -378,7 +455,7 @@ function createLootToCombatHeatmapLayer(
 
 function createDensityBuffer(
   points: RasterHeatmapPoint[],
-  eventName: ReplayIconEventName | undefined,
+  eventName: ReplayHeatmapPointEventName | undefined,
   resolution: number,
   radius: number,
 ): Float32Array {
@@ -538,8 +615,8 @@ function getHeatmapKernel(radius: number): HeatmapKernel {
   return kernel;
 }
 
-function isReplayHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: ReplayIconEventName } {
-  return REPLAY_EVENT_ICON_NAMES.includes(event.event as ReplayIconEventName);
+function isReplayHeatmapPointEvent(event: ReplayEvent): event is ReplayEvent & { event: ReplayHeatmapPointEventName } {
+  return replayHeatmapPointEventSet.has(event.event);
 }
 
 function normalizeResolution(value: number | undefined): number {

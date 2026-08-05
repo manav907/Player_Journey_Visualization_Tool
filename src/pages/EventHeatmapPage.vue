@@ -22,22 +22,23 @@ import {
   getReplayHeatmapFilterEvents,
   getReplayHeatmapFilterIconEvent,
   getReplayHeatmapFilterLabel,
+  getReplayHeatmapFilterPlayerType,
+  getReplayHeatmapPoints,
   heatmapControlHelpText,
   isReplayCombatZoneEvent,
   isReplayHeatmapEventName,
+  isReplayHeatmapPointEventName,
   isReplayLootToCombatFilter,
   maxHeatmapOpacity,
   type ReplayHeatmapFilterName,
   type ReplayHeatmapPoint,
+  type ReplayHeatmapPointEventName,
 } from '../lib/replayHeatmap';
-import type { ReplayIconEventName } from '../lib/replayIconStyles';
 import { useHeatmapEventQuickToggle } from '../lib/useHeatmapEventQuickToggle';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
-import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
-
-type HeatmapEventName = ReplayIconEventName;
+import type { MapId, ReplayEvent, ReplayMatch } from '../types/replay';
 
 interface DataDay {
   key: string;
@@ -173,11 +174,12 @@ const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
   const selectedEventSet = new Set(getReplayHeatmapFilterEvents(selectedEvent.value));
 
   for (const match of filteredMatches.value) {
-    for (const event of match.events) {
-      if (shouldIncludeHeatmapEvent(event) && selectedEventSet.has(event.event)) {
-        points.push({ event: event.event, px: event.px, py: event.py, playerId: event.playerId, t: event.t });
-      }
-    }
+    points.push(
+      ...getReplayHeatmapPoints(match, {
+        selectedEvents: selectedEventSet,
+        filter: shouldIncludeHeatmapSourceEvent,
+      }),
+    );
   }
 
   return points;
@@ -188,13 +190,22 @@ const eventCounts = computed(() => {
 
   for (const match of filteredMatches.value) {
     for (const event of match.events) {
-      if (shouldIncludeHeatmapEvent(event)) {
-        counts[event.event] += 1;
+      if (shouldIncludeHeatmapSourceEvent(event)) {
+        if (isReplayHeatmapEventName(event.event)) {
+          counts[event.event] += 1;
+        }
         if (isReplayCombatZoneEvent(event.event)) {
           counts.CombatZones += 1;
         }
         if (event.event === 'Loot' || isReplayCombatZoneEvent(event.event)) {
           counts.LootToCombat += 1;
+        }
+        if (event.event === 'Position') {
+          counts.PlayerTravel += 1;
+          counts.AllEntityTravel += 1;
+        } else if (event.event === 'BotPosition') {
+          counts.BotTravel += 1;
+          counts.AllEntityTravel += 1;
         }
       }
     }
@@ -441,13 +452,13 @@ function parseDataDay(folder: string): DataDay | undefined {
   };
 }
 
-function isHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: HeatmapEventName } {
-  return isReplayHeatmapEventName(event.event);
-}
-
-function shouldIncludeHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: HeatmapEventName } {
-  if (!isHeatmapEvent(event)) {
+function shouldIncludeHeatmapSourceEvent(event: ReplayEvent): event is ReplayEvent & { event: ReplayHeatmapPointEventName } {
+  if (!isReplayHeatmapPointEventName(event.event)) {
     return false;
+  }
+
+  if (event.event === 'Position' || event.event === 'BotPosition') {
+    return true;
   }
 
   return event.event === 'BotKill' || event.event === 'BotKilled' || !isBotId(event.playerId);
@@ -593,7 +604,11 @@ onBeforeUnmount(() => {
           >
             <el-radio v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
               <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
-                <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
+                <ReplayIcon
+                  :event-name="getReplayHeatmapFilterIconEvent(eventName)"
+                  :player-type="getReplayHeatmapFilterPlayerType(eventName)"
+                  :color="getReplayHeatmapFilterColor(eventName)"
+                />
                 <span
                   class="heatmap-heat-swatch"
                   :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"

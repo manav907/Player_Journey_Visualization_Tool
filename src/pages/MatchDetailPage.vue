@@ -30,6 +30,7 @@ import {
   getReplayHeatmapFilterEvents,
   getReplayHeatmapFilterIconEvent,
   getReplayHeatmapFilterLabel,
+  getReplayHeatmapFilterPlayerType,
   getReplayHeatmapPoints,
   heatmapControlHelpText,
   isReplayHeatmapEventName,
@@ -1284,7 +1285,11 @@ onBeforeUnmount(() => {
                     class="event-filter-option is-heatmap-event-option"
                     :style="getHeatmapEventStyle(eventName)"
                   >
-                    <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
+                    <ReplayIcon
+                      :event-name="getReplayHeatmapFilterIconEvent(eventName)"
+                      :player-type="getReplayHeatmapFilterPlayerType(eventName)"
+                      :color="getReplayHeatmapFilterColor(eventName)"
+                    />
                     <span
                       class="heatmap-heat-swatch"
                       :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
