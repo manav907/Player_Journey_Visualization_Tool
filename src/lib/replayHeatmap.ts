@@ -217,8 +217,8 @@ function getReplayHeatmapLayer(
 ): HTMLCanvasElement | undefined {
   const resolution = normalizeResolution(options.resolution);
   const radius = normalizeRadius(options.size, resolution);
-  const brightness = clamp((options.brightness ?? defaultHeatmapBrightness) / 100, 0, maxHeatmapBrightness / 100);
-  const threshold = clamp((options.threshold ?? 5) / 100, 0, 1);
+  const brightness = normalizeBrightness(options.brightness);
+  const threshold = normalizeThreshold(options.threshold);
   const filterName = options.filterName ?? 'CombatZones';
   if (brightness <= 0) {
     return undefined;
@@ -556,6 +556,16 @@ function normalizeResolution(value: number | undefined): number {
 
 function normalizeRadius(size: number | undefined, resolution: number): number {
   return Math.round(clamp(resolution * ((size ?? defaultHeatmapSize) / 1000), 8, resolution / 5));
+}
+
+function normalizeBrightness(value: number | undefined): number {
+  const brightness = value ?? defaultHeatmapBrightness;
+  return Number.isFinite(brightness) ? Math.max(0, brightness / 100) : defaultHeatmapBrightness / 100;
+}
+
+function normalizeThreshold(value: number | undefined): number {
+  const threshold = value ?? 5;
+  return Number.isFinite(threshold) ? threshold / 100 : 0.05;
 }
 
 function getMaxDensity(density: Float32Array): number {

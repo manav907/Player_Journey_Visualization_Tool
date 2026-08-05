@@ -663,6 +663,11 @@ body {
   line-height: 1.2;
 }
 
+.heatmap-manual-input {
+  width: 96px;
+  flex: 0 0 auto;
+}
+
 .event-types-label {
   margin-bottom: 10px;
 }

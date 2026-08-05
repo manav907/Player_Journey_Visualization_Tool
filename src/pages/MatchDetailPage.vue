@@ -119,6 +119,24 @@ const selectedEvents = computed<ReplayEventName[]>({
 const heatmapSize = ref(28);
 const heatmapBrightness = ref(defaultHeatmapBrightness);
 const heatmapThreshold = ref(5);
+const heatmapSizeSliderValue = computed({
+  get: () => clampFinite(heatmapSize.value, 8, 50),
+  set: (value: number) => {
+    heatmapSize.value = value;
+  },
+});
+const heatmapBrightnessSliderValue = computed({
+  get: () => clampFinite(heatmapBrightness.value, 0, maxHeatmapBrightness),
+  set: (value: number) => {
+    heatmapBrightness.value = value;
+  },
+});
+const heatmapThresholdSliderValue = computed({
+  get: () => clampFinite(heatmapThreshold.value, 0, 100),
+  set: (value: number) => {
+    heatmapThreshold.value = value;
+  },
+});
 const hoveredReplayTarget = ref<ReplayInteractionTarget | undefined>();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const stageRef = ref<HTMLElement | null>(null);
@@ -592,6 +610,14 @@ function getHeatmapEventStyle(eventName: ReplayHeatmapFilterName): Record<string
   return {
     '--heatmap-event-color': getReplayHeatmapFilterColor(eventName),
   };
+}
+
+function clampFinite(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) {
+    return min;
+  }
+
+  return Math.min(max, Math.max(min, value));
 }
 
 function entityStatusClass(status: ReplayEntityStatus): string {
@@ -1146,9 +1172,16 @@ onBeforeUnmount(() => {
                     </el-icon>
                   </el-tooltip>
                 </span>
-                <span class="selected-count">{{ heatmapSize }}</span>
+                <el-input-number
+                  v-model="heatmapSize"
+                  class="heatmap-manual-input"
+                  controls-position="right"
+                  :step="1"
+                  size="small"
+                  aria-label="Heatmap size"
+                />
               </div>
-              <el-slider v-model="heatmapSize" :min="8" :max="50" :step="1" />
+              <el-slider v-model="heatmapSizeSliderValue" :min="8" :max="50" :step="1" />
             </div>
             <div class="point-limit-row">
               <div class="block-header">
@@ -1160,10 +1193,17 @@ onBeforeUnmount(() => {
                     </el-icon>
                   </el-tooltip>
                 </span>
-                <span class="selected-count">{{ formatHeatmapBrightnessLabel(heatmapBrightness) }}</span>
+                <el-input-number
+                  v-model="heatmapBrightness"
+                  class="heatmap-manual-input"
+                  controls-position="right"
+                  :step="10"
+                  size="small"
+                  aria-label="Heatmap brightness"
+                />
               </div>
               <el-slider
-                v-model="heatmapBrightness"
+                v-model="heatmapBrightnessSliderValue"
                 :min="0"
                 :max="maxHeatmapBrightness"
                 :step="10"
@@ -1180,9 +1220,16 @@ onBeforeUnmount(() => {
                     </el-icon>
                   </el-tooltip>
                 </span>
-                <span class="selected-count">{{ heatmapThreshold }}%</span>
+                <el-input-number
+                  v-model="heatmapThreshold"
+                  class="heatmap-manual-input"
+                  controls-position="right"
+                  :step="1"
+                  size="small"
+                  aria-label="Heatmap threshold"
+                />
               </div>
-              <el-slider v-model="heatmapThreshold" :min="0" :max="100" :step="1" />
+              <el-slider v-model="heatmapThresholdSliderValue" :min="0" :max="100" :step="1" />
             </div>
           </div>
         </section>
