@@ -1,7 +1,7 @@
 import type { ReplayIconEventName } from './replayIconStyles';
 import type { PlayerType } from '../types/replay';
 
-export type ReplayEventHelpName = ReplayIconEventName | 'CombatZones';
+export type ReplayEventHelpName = ReplayIconEventName | 'CombatZones' | 'LootToCombat';
 
 export interface ReplayEventHelpEntry {
   label: string;
@@ -70,6 +70,14 @@ export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry
     readAs: 'All Kill, Killed, BotKill, and BotKilled event positions shown together.',
     doNotAssume: 'This does not include storm deaths, and it does not reconstruct attacker-victim links.',
     useFor: 'Fight-zone pressure, danger hotspots, and contested-route review.',
+  },
+  LootToCombat: {
+    label: 'Loot to Combat',
+    code: 'LootToCombat',
+    summary: 'A hot/cold ratio heatmap comparing loot density against combat-zone density.',
+    readAs: 'Blue areas are loot-dominant; orange areas are combat-dominant.',
+    doNotAssume: 'This is not player exposure normalized, and it does not include storm deaths as combat.',
+    useFor: 'Finding safe loot pockets, contested loot zones, and low-value danger areas.',
   },
 };
 

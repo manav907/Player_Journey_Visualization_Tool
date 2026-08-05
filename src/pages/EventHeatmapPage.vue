@@ -25,6 +25,7 @@ import {
   heatmapControlHelpText,
   isReplayCombatZoneEvent,
   isReplayHeatmapEventName,
+  isReplayLootToCombatFilter,
   maxHeatmapBrightness,
   type ReplayHeatmapFilterName,
   type ReplayHeatmapPoint,
@@ -173,6 +174,9 @@ const eventCounts = computed(() => {
         counts[event.event] += 1;
         if (isReplayCombatZoneEvent(event.event)) {
           counts.CombatZones += 1;
+        }
+        if (event.event === 'Loot' || isReplayCombatZoneEvent(event.event)) {
+          counts.LootToCombat += 1;
         }
       }
     }
@@ -361,6 +365,7 @@ function renderCanvas(): void {
     size: heatmapSize.value,
     brightness: heatmapBrightness.value,
     threshold: heatmapThreshold.value,
+    filterName: selectedEvent.value,
   });
   ctx.restore();
 
@@ -572,7 +577,11 @@ onBeforeUnmount(() => {
 
                 <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
                   <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
-                  <span class="heatmap-heat-swatch" aria-hidden="true"></span>
+                  <span
+                    class="heatmap-heat-swatch"
+                    :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
+                    aria-hidden="true"
+                  ></span>
                   <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
                   <span class="player-type">{{ eventCounts[eventName] }}</span>
                 </span>

@@ -7,7 +7,7 @@ import {
   type ReplayIconShape,
   type ReplayIconSpec,
 } from './replayIconStyles';
-import { drawReplayHeatmap, type ReplayHeatmapPoint } from './replayHeatmap';
+import { drawReplayHeatmap, type ReplayHeatmapFilterName, type ReplayHeatmapPoint } from './replayHeatmap';
 import {
   compareReplayEvents,
   DEATH_EVENTS,
@@ -44,6 +44,7 @@ export interface ReplayDrawOptions {
   heatmapSize?: number;
   heatmapBrightness?: number;
   heatmapThreshold?: number;
+  heatmapFilterName?: ReplayHeatmapFilterName;
 }
 
 export interface ReplayEntityStats {
@@ -127,6 +128,7 @@ export function drawReplay(options: ReplayDrawOptions): void {
       size: options.heatmapSize,
       brightness: options.heatmapBrightness,
       threshold: options.heatmapThreshold,
+      filterName: options.heatmapFilterName,
     });
   } else {
     if (options.showTrails) {

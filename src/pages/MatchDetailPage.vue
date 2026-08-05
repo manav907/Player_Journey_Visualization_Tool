@@ -33,6 +33,7 @@ import {
   getReplayHeatmapPoints,
   heatmapControlHelpText,
   isReplayHeatmapEventName,
+  isReplayLootToCombatFilter,
   maxHeatmapBrightness,
   type ReplayHeatmapFilterName,
 } from '../lib/replayHeatmap';
@@ -453,6 +454,7 @@ function renderCanvas(): void {
     heatmapSize: heatmapSize.value,
     heatmapBrightness: heatmapBrightness.value,
     heatmapThreshold: heatmapThreshold.value,
+    heatmapFilterName: selectedHeatmapEvent.value,
   });
 }
 
@@ -1239,7 +1241,11 @@ onBeforeUnmount(() => {
                       :style="getHeatmapEventStyle(eventName)"
                     >
                       <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
-                      <span class="heatmap-heat-swatch" aria-hidden="true"></span>
+                      <span
+                        class="heatmap-heat-swatch"
+                        :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
+                        aria-hidden="true"
+                      ></span>
                       <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
                     </span>
                   </el-tooltip>
