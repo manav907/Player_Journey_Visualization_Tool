@@ -1119,6 +1119,35 @@ body {
   white-space: nowrap;
 }
 
+.event-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  cursor: help;
+  vertical-align: middle;
+}
+
+.event-help-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-help-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.event-help-trigger:hover .event-help-icon {
+  color: #2563eb;
+}
+
 .referenced-files-cell {
   display: inline-flex;
   align-items: center;

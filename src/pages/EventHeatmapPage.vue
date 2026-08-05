@@ -592,22 +592,27 @@ onBeforeUnmount(() => {
             @update:model-value="selectHeatmapEvent"
           >
             <el-radio v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
-              <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
-                <template #content>
-                  <ReplayEventHelpTooltip :event-name="eventName" />
-                </template>
+              <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
+                <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
+                <span
+                  class="heatmap-heat-swatch"
+                  :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
+                  aria-hidden="true"
+                ></span>
+                <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                  <template #content>
+                    <ReplayEventHelpTooltip :event-name="eventName" />
+                  </template>
 
-                <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
-                  <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
-                  <span
-                    class="heatmap-heat-swatch"
-                    :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
-                    aria-hidden="true"
-                  ></span>
-                  <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
-                  <span class="player-type">{{ eventCounts[eventName] }}</span>
-                </span>
-              </el-tooltip>
+                  <span class="event-help-trigger">
+                    <span class="event-help-label">{{ getReplayHeatmapFilterLabel(eventName) }}</span>
+                    <el-icon class="event-help-icon" :aria-label="`${getReplayHeatmapFilterLabel(eventName)} info`">
+                      <InfoFilled />
+                    </el-icon>
+                  </span>
+                </el-tooltip>
+                <span class="player-type">{{ eventCounts[eventName] }}</span>
+              </span>
             </el-radio>
           </el-radio-group>
         </section>
@@ -648,6 +653,8 @@ onBeforeUnmount(() => {
               v-model="heatmapOpacity"
               class="heatmap-manual-input"
               controls-position="right"
+              :min="0"
+              :max="maxHeatmapOpacity"
               :step="10"
               size="small"
               aria-label="Heatmap opacity"

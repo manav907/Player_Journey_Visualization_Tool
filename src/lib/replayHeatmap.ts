@@ -55,8 +55,8 @@ interface RasterHeatmapPoint {
 
 const defaultHeatmapResolution = 512;
 const defaultHeatmapSize = 28;
-export const defaultHeatmapOpacity = 1000;
-export const maxHeatmapOpacity = 1000;
+export const defaultHeatmapOpacity = 100;
+export const maxHeatmapOpacity = 100;
 export const REPLAY_HEATMAP_EVENTS = [
   'Kill',
   'Killed',
@@ -85,7 +85,6 @@ export const heatmapControlHelpText = {
   opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
   threshold: 'Filters out low-density areas using stable local event support. Higher values show only stronger heat areas.',
 } as const;
-const heatmapOpacityDisplayScale = 10;
 const heatmapNormalizationPercentile = 0.985;
 const heatmapThresholdPercentile = 0.985;
 const densityHeatmapColorStops: HeatmapColorStop[] = [
@@ -101,7 +100,7 @@ const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_
 const replayHeatmapFilterSet = new Set<ReplayHeatmapFilterName>(REPLAY_HEATMAP_FILTERS);
 
 export function formatHeatmapOpacityLabel(value: number): string {
-  const displayValue = Math.round((Number.isFinite(value) ? value : defaultHeatmapOpacity) / heatmapOpacityDisplayScale);
+  const displayValue = Math.round(Number.isFinite(value) ? value : defaultHeatmapOpacity);
   return `${displayValue}%`;
 }
 

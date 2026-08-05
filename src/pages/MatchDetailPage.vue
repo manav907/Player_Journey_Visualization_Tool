@@ -1197,6 +1197,8 @@ onBeforeUnmount(() => {
                   v-model="heatmapOpacity"
                   class="heatmap-manual-input"
                   controls-position="right"
+                  :min="0"
+                  :max="maxHeatmapOpacity"
                   :step="10"
                   size="small"
                   aria-label="Heatmap opacity"
@@ -1278,38 +1280,48 @@ onBeforeUnmount(() => {
                 @update:model-value="selectHeatmapEvent"
               >
                 <el-radio v-for="eventName in heatmapEventFilters" :key="eventName" :value="eventName">
-                  <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
-                    <template #content>
-                      <ReplayEventHelpTooltip :event-name="eventName" />
-                    </template>
-
+                  <span
+                    class="event-filter-option is-heatmap-event-option"
+                    :style="getHeatmapEventStyle(eventName)"
+                  >
+                    <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
                     <span
-                      class="event-filter-option is-heatmap-event-option"
-                      :style="getHeatmapEventStyle(eventName)"
-                    >
-                      <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
-                      <span
-                        class="heatmap-heat-swatch"
-                        :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
-                        aria-hidden="true"
-                      ></span>
-                      <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
-                    </span>
-                  </el-tooltip>
+                      class="heatmap-heat-swatch"
+                      :class="{ 'is-ratio': isReplayLootToCombatFilter(eventName) }"
+                      aria-hidden="true"
+                    ></span>
+                    <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                      <template #content>
+                        <ReplayEventHelpTooltip :event-name="eventName" />
+                      </template>
+
+                      <span class="event-help-trigger">
+                        <span class="event-help-label">{{ getReplayHeatmapFilterLabel(eventName) }}</span>
+                        <el-icon class="event-help-icon" :aria-label="`${getReplayHeatmapFilterLabel(eventName)} info`">
+                          <InfoFilled />
+                        </el-icon>
+                      </span>
+                    </el-tooltip>
+                  </span>
                 </el-radio>
               </el-radio-group>
               <el-checkbox-group v-else v-model="selectedEvents" class="event-filter-list">
                 <el-checkbox v-for="eventName in eventFilters" :key="eventName" :value="eventName">
-                  <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
-                    <template #content>
-                      <ReplayEventHelpTooltip :event-name="eventName" />
-                    </template>
+                  <span class="event-filter-option">
+                    <ReplayIcon :event-name="eventName" />
+                    <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
+                      <template #content>
+                        <ReplayEventHelpTooltip :event-name="eventName" />
+                      </template>
 
-                    <span class="event-filter-option">
-                      <ReplayIcon :event-name="eventName" />
-                      <span>{{ eventName }}</span>
-                    </span>
-                  </el-tooltip>
+                      <span class="event-help-trigger">
+                        <span class="event-help-label">{{ eventName }}</span>
+                        <el-icon class="event-help-icon" :aria-label="`${eventName} info`">
+                          <InfoFilled />
+                        </el-icon>
+                      </span>
+                    </el-tooltip>
+                  </span>
                 </el-checkbox>
               </el-checkbox-group>
             </el-collapse-item>
