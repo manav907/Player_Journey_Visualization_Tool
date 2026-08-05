@@ -68,7 +68,7 @@ body {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-.dataset-browser > .tanstack-table-shell {
+.dataset-browser>.tanstack-table-shell {
   min-height: 0;
 }
 
@@ -393,7 +393,7 @@ body {
   grid-column: span 2;
 }
 
-.info-item > span {
+.info-item>span {
   display: block;
   margin-bottom: 5px;
   color: #64748b;
@@ -408,7 +408,7 @@ body {
   gap: 4px;
 }
 
-.info-item-label > span {
+.info-item-label>span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -442,6 +442,33 @@ body {
 
 .inspector-stat-grid-compact {
   margin-bottom: 10px;
+}
+
+.inspector-pin-summary {
+  margin-bottom: 10px;
+}
+
+.inspector-export-header {
+  margin-bottom: 8px;
+}
+
+.inspector-export-header .field-label {
+  margin-bottom: 0;
+}
+
+.inspector-pin-meta-grid .info-item strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inspector-copy-button.is-copied {
+  color: #0f766e;
+  border-color: #14b8a6;
+}
+
+.inspector-copy-button.is-failed {
+  color: #b91c1c;
+  border-color: #ef4444;
 }
 
 .inspector-note {
@@ -539,9 +566,7 @@ body {
 
   display: grid;
   grid-template-columns:
-    minmax(420px, min(calc(100vh - 16px), calc(100vw - 760px)))
-    minmax(320px, 380px)
-    minmax(360px, 1fr);
+    minmax(420px, min(calc(100vh - 16px), calc(100vw - 760px))) minmax(320px, 380px) minmax(360px, 1fr);
   min-height: 100vh;
   overflow: visible;
   background: #e3e7ee;
@@ -598,7 +623,7 @@ body {
   background: #f8fafc;
 }
 
-.timeline-control-block + .event-feed-block {
+.timeline-control-block+.event-feed-block {
   padding-top: 14px;
 }
 
@@ -623,7 +648,7 @@ body {
   padding: 0 0 20px;
 }
 
-.control-block + .control-block {
+.control-block+.control-block {
   padding-top: 20px;
   border-top: 1px solid #e3e7ee;
 }
@@ -1326,8 +1351,8 @@ body {
   box-shadow: inset 0 0 0 1px rgba(71, 85, 105, 0.35);
 }
 
-.event-filter-option > span:last-child,
-.event-filter-option.is-heatmap-event-option > span:nth-child(3) {
+.event-filter-option>span:last-child,
+.event-filter-option.is-heatmap-event-option>span:nth-child(3) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1756,6 +1781,7 @@ body {
 }
 
 @media (max-width: 1749px) {
+
   .match-detail-page,
   .heatmap-page {
     height: auto;
@@ -1767,6 +1793,7 @@ body {
     height: auto;
     min-height: 100vh;
   }
+
   .heatmap-panel {
     border: 0;
     border-top: 1px solid #d7dde6;
@@ -1816,9 +1843,7 @@ body {
 @media (min-width: 1750px) {
   .match-workspace {
     grid-template-columns:
-      minmax(420px, min(calc(100vh - 16px), calc(100vw - 840px)))
-      minmax(420px, 1fr)
-      minmax(420px, 1fr);
+      minmax(420px, min(calc(100vh - 16px), calc(100vw - 840px))) minmax(420px, 1fr) minmax(420px, 1fr);
     grid-template-areas: "map time meta";
     height: auto;
     min-height: 100vh;
@@ -1836,11 +1861,9 @@ body {
 @media (min-width: 1101px) and (max-width: 1749px) {
   .match-workspace {
     grid-template-columns:
-      minmax(420px, min(calc(100vh - 16px), calc(100vw - 420px)))
-      minmax(420px, 1fr);
+      minmax(420px, min(calc(100vh - 16px), calc(100vw - 420px))) minmax(420px, 1fr);
     grid-template-columns:
-      minmax(420px, min(calc(100dvh - 16px), calc(100vw - 420px)))
-      minmax(420px, 1fr);
+      minmax(420px, min(calc(100dvh - 16px), calc(100vw - 420px))) minmax(420px, 1fr);
     grid-template-areas:
       "map time"
       "meta meta";

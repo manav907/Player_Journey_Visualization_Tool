@@ -534,6 +534,95 @@ const selectedDateLabel = computed(() => {
   return `${days[start].label} - ${days[end].label}`;
 });
 
+const selectedMapLabel = computed(() => {
+  if (selectedMatch.value) {
+    return selectedMatch.value.area ?? selectedMatch.value.mapLabel ?? selectedMap.value;
+  }
+
+  const option = mapOptions.value.find((entry) => entry.value === selectedMap.value);
+  return option?.label ?? selectedMap.value;
+});
+
+const singleFilteredMatchId = computed(() => (filteredMatches.value.length === 1 ? filteredMatches.value[0].id : ''));
+
+const pinSummaryMapLabel = computed(() => {
+  const mapId = selectedMap.value || 'N/A';
+  const label = selectedMapLabel.value;
+  if (!label || label === mapId) {
+    return mapId;
+  }
+
+  return `${label} (${mapId})`;
+});
+
+const inspectionCursorCoordinatesLabel = computed(() => {
+  const cursor = activeInspectionCursor.value;
+  if (!cursor) {
+    return '-';
+  }
+
+  return `X ${formatCoordinate(cursor.mapX)} · Y ${formatCoordinate(cursor.mapY)}`;
+});
+
+const inspectionClipboardText = computed(() => {
+  const cursor = activeInspectionCursor.value;
+  if (!cursor) {
+    return '';
+  }
+
+  const lines = [
+    'Heatmap Pin Snapshot',
+    `Mode: ${inspectionCursorModeLabel.value}`,
+    `Map: ${pinSummaryMapLabel.value}`,
+    singleFilteredMatchId.value ? `Match ID: ${singleFilteredMatchId.value}` : '',
+    `Pin Coordinates: X ${formatCoordinate(cursor.mapX)}, Y ${formatCoordinate(cursor.mapY)}`,
+    `Radius: ${Math.round(inspectionRadius.value)}`,
+    '',
+    'Area Stats',
+    `Selected Points: ${selectedAreaPointCount.value}`,
+    `Events: ${formatAreaStat(inspectionStats.value.events, fullMapStats.value.events)}`,
+    `Combat: ${formatAreaStat(inspectionStats.value.combat, fullMapStats.value.combat)}`,
+    `Death Signals: ${formatAreaStat(inspectionStats.value.deaths, fullMapStats.value.deaths)}`,
+    `Loot: ${formatAreaStat(inspectionStats.value.loot, fullMapStats.value.loot)}`,
+    `Travel: ${formatAreaStat(inspectionStats.value.travel, fullMapStats.value.travel)}`,
+    `Loot / Events: ${formatPercent(inspectionStats.value.loot, inspectionStats.value.events)}`,
+    `Combat / Events: ${formatPercent(inspectionStats.value.combat, inspectionStats.value.events)}`,
+    `Death Signals / Combat: ${formatPercent(inspectionStats.value.deaths, inspectionStats.value.combat)}`,
+    `Loot : Combat: ${formatAreaRatio(inspectionStats.value.loot, inspectionStats.value.combat)}`,
+    `Player : Bot Path: ${formatAreaRatio(inspectionStats.value.playerTravel, inspectionStats.value.botTravel)}`,
+  ].filter((line) => line.length > 0);
+
+  if (isSpawnHeatmapSelected.value) {
+    lines.push('', 'Spawn -> All Progress');
+    for (const group of areaSpawnStatGroups.value) {
+      lines.push(`${group.label}: ${group.stats.count} entities`);
+      lines.push(
+        `  Spawn -> All Loot: ${formatWholeCount(group.stats.totalLoot)} total (${formatAverageCount(group.stats.avgLoot)}/entity)`,
+      );
+      lines.push(
+        `  Spawn -> All Combat: ${formatWholeCount(group.stats.totalCombat)} total (${formatAverageCount(group.stats.avgCombat)}/entity)`,
+      );
+      lines.push(
+        `  Death Signal Share: ${formatPercent(group.stats.deathSignalEntities, group.stats.count)} · Avg Lifetime: ${formatDuration(group.stats.avgObservedMs)}`,
+      );
+    }
+  }
+
+  return lines.join('\n');
+});
+
+const copyInspectionStatus = ref<'idle' | 'copied' | 'failed'>('idle');
+const copyInspectionButtonLabel = computed(() => {
+  if (copyInspectionStatus.value === 'copied') {
+    return 'Copied';
+  }
+  if (copyInspectionStatus.value === 'failed') {
+    return 'Copy Failed';
+  }
+
+  return 'Copy';
+});
+
 watchEffect(() => {
   document.title = selectedMatchId.value
     ? `${selectedMatchId.value} | Event Heatmap | Player Journey Replay`
@@ -1099,6 +1188,10 @@ function formatWholeCount(value: number): string {
   return Number.isFinite(value) ? `${Math.round(value)}` : '0';
 }
 
+function formatCoordinate(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(1) : '0.0';
+}
+
 function formatSpawnProgressStat(total: number, averagePerEntity: number): string {
   return `${formatWholeCount(total)} total · ${formatAverageCount(averagePerEntity)}/entity`;
 }
@@ -1143,6 +1236,65 @@ function clamp(value: number, min: number, max: number): number {
 
 function clampFinite(value: number, min: number, max: number): number {
   return clamp(Number.isFinite(value) ? value : min, min, max);
+}
+
+let copyInspectionResetTimer: number | undefined;
+
+async function copyInspectionSummary(): Promise<void> {
+  const text = inspectionClipboardText.value;
+  if (!text) {
+    return;
+  }
+
+  const copied = await copyTextToClipboard(text);
+  copyInspectionStatus.value = copied ? 'copied' : 'failed';
+
+  if (copyInspectionResetTimer !== undefined) {
+    window.clearTimeout(copyInspectionResetTimer);
+  }
+
+  copyInspectionResetTimer = window.setTimeout(() => {
+    copyInspectionStatus.value = 'idle';
+    copyInspectionResetTimer = undefined;
+  }, 1800);
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) {
+    return false;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall back to execCommand copy when clipboard API is unavailable or blocked.
+    }
+  }
+
+  if (typeof document === 'undefined') {
+    return false;
+  }
+
+  const textArea = document.createElement('textarea');
+  textArea.value = text;
+  textArea.setAttribute('readonly', 'true');
+  textArea.style.position = 'fixed';
+  textArea.style.top = '0';
+  textArea.style.left = '0';
+  textArea.style.opacity = '0';
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textArea);
+  }
 }
 
 function handleHeatmapWheel(event: WheelEvent): void {
@@ -1249,6 +1401,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   isPageMounted = false;
   clearPointerState();
+  if (copyInspectionResetTimer !== undefined) {
+    window.clearTimeout(copyInspectionResetTimer);
+    copyInspectionResetTimer = undefined;
+  }
   cancelAnimationFrame(renderFrame);
   resizeObserver?.disconnect();
 });
@@ -1364,6 +1520,42 @@ onBeforeUnmount(() => {
         <div v-if="!showHoverStats" class="empty-state">Stats cursor is switched off.</div>
         <div v-else-if="!activeInspectionCursor" class="empty-state">{{ inspectionEmptyText }}</div>
         <template v-else-if="isSpawnHeatmapSelected">
+          <div class="inspector-pin-summary">
+            <div class="block-header inspector-export-header">
+              <label class="field-label">Pin Snapshot</label>
+              <el-button
+                size="small"
+                class="inspector-copy-button"
+                :class="`is-${copyInspectionStatus}`"
+                :disabled="!inspectionClipboardText"
+                @click="copyInspectionSummary"
+              >
+                {{ copyInspectionButtonLabel }}
+              </el-button>
+            </div>
+            <div class="inspector-stat-grid inspector-stat-grid-compact inspector-pin-meta-grid">
+              <div class="info-item">
+                <span>Pin Mode</span>
+                <strong>{{ inspectionCursorModeLabel }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Pin Coordinates</span>
+                <strong>{{ inspectionCursorCoordinatesLabel }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Radius</span>
+                <strong>R {{ Math.round(inspectionRadius) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Map</span>
+                <strong>{{ pinSummaryMapLabel }}</strong>
+              </div>
+              <div v-if="singleFilteredMatchId" class="info-item wide">
+                <span>Match ID</span>
+                <strong>{{ singleFilteredMatchId }}</strong>
+              </div>
+            </div>
+          </div>
           <p class="inspector-note">
             Observed lifetime uses each entity's first recorded position to first death signal, or last recorded telemetry
             when no death signal exists.
@@ -1464,6 +1656,42 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-else>
+          <div class="inspector-pin-summary">
+            <div class="block-header inspector-export-header">
+              <label class="field-label">Pin Snapshot</label>
+              <el-button
+                size="small"
+                class="inspector-copy-button"
+                :class="`is-${copyInspectionStatus}`"
+                :disabled="!inspectionClipboardText"
+                @click="copyInspectionSummary"
+              >
+                {{ copyInspectionButtonLabel }}
+              </el-button>
+            </div>
+            <div class="inspector-stat-grid inspector-stat-grid-compact inspector-pin-meta-grid">
+              <div class="info-item">
+                <span>Pin Mode</span>
+                <strong>{{ inspectionCursorModeLabel }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Pin Coordinates</span>
+                <strong>{{ inspectionCursorCoordinatesLabel }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Radius</span>
+                <strong>R {{ Math.round(inspectionRadius) }}</strong>
+              </div>
+              <div class="info-item">
+                <span>Map</span>
+                <strong>{{ pinSummaryMapLabel }}</strong>
+              </div>
+              <div v-if="singleFilteredMatchId" class="info-item wide">
+                <span>Match ID</span>
+                <strong>{{ singleFilteredMatchId }}</strong>
+              </div>
+            </div>
+          </div>
           <div class="inspector-stat-grid inspector-stat-grid-compact">
             <div class="info-item">
               <span>Selected Points</span>
