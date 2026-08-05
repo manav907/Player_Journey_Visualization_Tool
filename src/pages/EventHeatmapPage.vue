@@ -10,7 +10,7 @@ const heatmapMapImageCache = new Map<string, HeatmapMapImageEntry>();
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, Switch } from '@element-plus/icons-vue';
+import { ArrowLeft, InfoFilled, Switch } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import {
@@ -22,6 +22,7 @@ import {
   getReplayHeatmapFilterEvents,
   getReplayHeatmapFilterIconEvent,
   getReplayHeatmapFilterLabel,
+  heatmapControlHelpText,
   isReplayCombatZoneEvent,
   isReplayHeatmapEventName,
   maxHeatmapBrightness,
@@ -518,7 +519,14 @@ onBeforeUnmount(() => {
 
         <section class="control-block">
           <div class="block-header">
-            <label class="field-label">Date Range</label>
+            <label class="field-label field-label-with-help">
+              <span>Date Range</span>
+              <el-tooltip :content="heatmapControlHelpText.dateRange" placement="top" :show-after="180">
+                <el-icon class="field-help-icon" aria-label="Date range help">
+                  <InfoFilled />
+                </el-icon>
+              </el-tooltip>
+            </label>
             <span class="selected-count">{{ selectedDateLabel }}</span>
           </div>
           <el-slider
@@ -575,7 +583,14 @@ onBeforeUnmount(() => {
 
         <section class="control-block">
           <div class="block-header">
-            <label class="field-label">Size</label>
+            <label class="field-label field-label-with-help">
+              <span>Size</span>
+              <el-tooltip :content="heatmapControlHelpText.size" placement="top" :show-after="180">
+                <el-icon class="field-help-icon" aria-label="Size help">
+                  <InfoFilled />
+                </el-icon>
+              </el-tooltip>
+            </label>
             <span class="selected-count">{{ heatmapSize }}</span>
           </div>
           <el-slider v-model="heatmapSize" :min="8" :max="180" :step="1" />
@@ -583,7 +598,14 @@ onBeforeUnmount(() => {
 
         <section class="control-block">
           <div class="block-header">
-            <label class="field-label">Brightness</label>
+            <label class="field-label field-label-with-help">
+              <span>Brightness</span>
+              <el-tooltip :content="heatmapControlHelpText.brightness" placement="top" :show-after="180">
+                <el-icon class="field-help-icon" aria-label="Brightness help">
+                  <InfoFilled />
+                </el-icon>
+              </el-tooltip>
+            </label>
             <span class="selected-count">{{ formatHeatmapBrightnessLabel(heatmapBrightness) }}</span>
           </div>
           <el-slider
@@ -597,7 +619,14 @@ onBeforeUnmount(() => {
 
         <section class="control-block">
           <div class="block-header">
-            <label class="field-label">Threshold</label>
+            <label class="field-label field-label-with-help">
+              <span>Threshold</span>
+              <el-tooltip :content="heatmapControlHelpText.threshold" placement="top" :show-after="180">
+                <el-icon class="field-help-icon" aria-label="Threshold help">
+                  <InfoFilled />
+                </el-icon>
+              </el-tooltip>
+            </label>
             <span class="selected-count">{{ heatmapThreshold }}%</span>
           </div>
           <el-slider v-model="heatmapThreshold" :min="0" :max="85" :step="1" />

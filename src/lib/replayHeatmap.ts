@@ -63,6 +63,12 @@ export const REPLAY_HEATMAP_FILTERS = [
   'CombatZones',
 ] as const satisfies readonly ReplayHeatmapFilterName[];
 export const combatZonesHeatmapColor = '#ef4444';
+export const heatmapControlHelpText = {
+  dateRange: 'Controls which source-data days are included in the standalone heatmap.',
+  size: 'Controls how far each qualifying heat point spreads visually. It does not change which events pass threshold.',
+  brightness: 'Controls heatmap visibility. 0% is invisible and 100% is the maximum heatmap intensity.',
+  threshold: 'Filters out low-density areas using stable local event support. Higher values show only stronger clusters.',
+} as const;
 const heatmapBrightnessDisplayScale = 10;
 const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
