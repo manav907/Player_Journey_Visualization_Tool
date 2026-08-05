@@ -1072,7 +1072,7 @@ body {
 .map-area-stats-hud {
   position: absolute;
   z-index: 2;
-  min-width: 136px;
+  min-width: 156px;
   padding: 8px 10px;
   color: #f8fafc;
   background: rgba(15, 23, 42, 0.88);
@@ -1088,9 +1088,16 @@ body {
 }
 
 .area-stats-title {
-  margin-bottom: 6px;
+  margin-bottom: 3px;
   color: #cbd5e1;
   font-weight: 800;
+}
+
+.area-stats-tip {
+  margin-bottom: 7px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .area-stats-grid {

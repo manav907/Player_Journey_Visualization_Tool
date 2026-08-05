@@ -71,7 +71,7 @@ export function useMapCoordinateHud(options: UseMapCoordinateHudOptions) {
 
     coordinateHud.value = {
       visible: true,
-      x: clamp(pointer.x, 16, Math.max(16, rect.width - 170)),
+      x: clamp(pointer.x, 16, Math.max(16, rect.width - 190)),
       y: clamp(pointer.y, 20, Math.max(20, rect.height - 34)),
       mapX,
       mapY,

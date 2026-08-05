@@ -599,6 +599,19 @@ function squaredDistance(x: number, y: number, centerX: number, centerY: number)
   return (x - centerX) ** 2 + (y - centerY) ** 2;
 }
 
+function formatAreaStat(value: number, total: number): string {
+  return `${value} · ${formatPercent(value, total)}`;
+}
+
+function formatPercent(value: number, total: number): string {
+  if (total <= 0) {
+    return '0%';
+  }
+
+  const percent = (value / total) * 100;
+  return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
+}
+
 function isBotId(playerId: string): boolean {
   return /^\d+$/.test(playerId);
 }
@@ -714,17 +727,18 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         >
           <div class="area-stats-title">Area · R {{ Math.round(inspectionRadius) }}</div>
+          <div class="area-stats-tip">Alt + wheel to resize</div>
           <div class="area-stats-grid">
             <span>Events</span>
-            <strong>{{ inspectionStats.events }}</strong>
+            <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
             <span>Combat</span>
-            <strong>{{ inspectionStats.combat }}</strong>
+            <strong>{{ formatAreaStat(inspectionStats.combat, fullMapStats.combat) }}</strong>
             <span>Deaths</span>
-            <strong>{{ inspectionStats.deaths }}</strong>
+            <strong>{{ formatAreaStat(inspectionStats.deaths, fullMapStats.deaths) }}</strong>
             <span>Loot</span>
-            <strong>{{ inspectionStats.loot }}</strong>
+            <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
             <span>Travel</span>
-            <strong>{{ inspectionStats.travel }}</strong>
+            <strong>{{ formatAreaStat(inspectionStats.travel, fullMapStats.travel) }}</strong>
           </div>
         </div>
         <div
