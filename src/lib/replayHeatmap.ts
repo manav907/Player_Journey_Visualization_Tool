@@ -14,7 +14,7 @@ export interface ReplayHeatmapPoint {
 
 interface ReplayHeatmapLayerOptions {
   size?: number;
-  brightness?: number;
+  opacity?: number;
   threshold?: number;
   resolution?: number;
   filterName?: ReplayHeatmapFilterName;
@@ -30,15 +30,21 @@ interface HeatmapLayerEntry {
   canvas: HTMLCanvasElement;
 }
 
-interface EventDensityLayer {
-  eventName: ReplayIconEventName;
-  density: Float32Array;
+interface HeatmapColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+interface HeatmapColorStop {
+  position: number;
+  color: HeatmapColor;
 }
 
 interface RatioHeatmapPalette {
-  cold: { r: number; g: number; b: number };
-  neutral: { r: number; g: number; b: number };
-  hot: { r: number; g: number; b: number };
+  cold: HeatmapColor;
+  neutral: HeatmapColor;
+  hot: HeatmapColor;
 }
 
 interface RasterHeatmapPoint {
@@ -49,8 +55,8 @@ interface RasterHeatmapPoint {
 
 const defaultHeatmapResolution = 512;
 const defaultHeatmapSize = 28;
-export const defaultHeatmapBrightness = 500;
-export const maxHeatmapBrightness = 1000;
+export const defaultHeatmapOpacity = 1000;
+export const maxHeatmapOpacity = 1000;
 export const REPLAY_HEATMAP_EVENTS = [
   'Kill',
   'Killed',
@@ -76,18 +82,26 @@ export const lootToCombatHeatmapColdColor = '#f97316';
 export const heatmapControlHelpText = {
   dateRange: 'Controls which source-data days are included in the standalone heatmap.',
   size: 'Controls how far each qualifying heat point spreads visually. It does not change which events pass threshold.',
-  brightness: 'Controls heatmap visibility. 0% is invisible and 100% is the maximum heatmap intensity.',
-  threshold: 'Filters out low-density areas using stable local event support. Higher values show only stronger clusters.',
+  opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
+  threshold: 'Filters out low-density areas using stable local event support. Higher values show only stronger heat areas.',
 } as const;
-const heatmapBrightnessDisplayScale = 10;
+const heatmapOpacityDisplayScale = 10;
+const heatmapNormalizationPercentile = 0.985;
+const heatmapThresholdPercentile = 0.985;
+const densityHeatmapColorStops: HeatmapColorStop[] = [
+  { position: 0, color: parseHexColor('#22c55e') },
+  { position: 0.34, color: parseHexColor('#fde047') },
+  { position: 0.66, color: parseHexColor('#f97316') },
+  { position: 1, color: parseHexColor('#dc2626') },
+];
 const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
 const replayHeatmapEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_EVENTS);
 const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_COMBAT_ZONE_EVENTS);
 const replayHeatmapFilterSet = new Set<ReplayHeatmapFilterName>(REPLAY_HEATMAP_FILTERS);
 
-export function formatHeatmapBrightnessLabel(value: number): string {
-  const displayValue = Math.round(clamp(value, 0, maxHeatmapBrightness) / heatmapBrightnessDisplayScale);
+export function formatHeatmapOpacityLabel(value: number): string {
+  const displayValue = Math.round((Number.isFinite(value) ? value : defaultHeatmapOpacity) / heatmapOpacityDisplayScale);
   return `${displayValue}%`;
 }
 
@@ -200,13 +214,19 @@ export function drawReplayHeatmap(
     return;
   }
 
+  const opacity = normalizeOpacity(options.opacity);
+  if (opacity <= 0) {
+    return;
+  }
+
   const layer = getReplayHeatmapLayer(points, options);
   if (!layer) {
     return;
   }
 
   ctx.save();
-  ctx.globalCompositeOperation = 'screen';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = opacity;
   ctx.drawImage(layer, area.left, area.top, area.side, area.side);
   ctx.restore();
 }
@@ -217,13 +237,9 @@ function getReplayHeatmapLayer(
 ): HTMLCanvasElement | undefined {
   const resolution = normalizeResolution(options.resolution);
   const radius = normalizeRadius(options.size, resolution);
-  const brightness = normalizeBrightness(options.brightness);
   const threshold = normalizeThreshold(options.threshold);
   const filterName = options.filterName ?? 'CombatZones';
-  if (brightness <= 0) {
-    return undefined;
-  }
-  const cacheKey = `${filterName}:${resolution}:${radius}:${brightness.toFixed(3)}:${threshold.toFixed(3)}:${points.length}`;
+  const cacheKey = `${filterName}:${resolution}:${radius}:${threshold.toFixed(3)}:${points.length}`;
   const cachedLayer = heatmapLayerCache.get(points);
 
   if (cachedLayer?.cacheKey === cacheKey) {
@@ -235,13 +251,11 @@ function getReplayHeatmapLayer(
       ? createLootToCombatHeatmapLayer(points, {
           resolution,
           radius,
-          brightness,
           threshold,
         })
       : createReplayHeatmapLayer(points, {
           resolution,
           radius,
-          brightness,
           threshold,
         });
   heatmapLayerCache.set(points, {
@@ -257,7 +271,6 @@ function createReplayHeatmapLayer(
   options: {
     resolution: number;
     radius: number;
-    brightness: number;
     threshold: number;
   },
 ): HTMLCanvasElement {
@@ -270,39 +283,30 @@ function createReplayHeatmapLayer(
     return canvas;
   }
 
-  const imageData = context.createImageData(options.resolution, options.resolution);
-  const eventDensityLayers: EventDensityLayer[] = [];
   const rasterPoints = getRasterHeatmapPoints(points, options.resolution);
+  if (!rasterPoints.length) {
+    return canvas;
+  }
+
+  const visualDensity = createDensityBuffer(rasterPoints, undefined, options.resolution, options.radius);
+  const densityScale = getDensityPercentile(visualDensity, heatmapNormalizationPercentile);
+  if (densityScale <= 0) {
+    return canvas;
+  }
+
   const thresholdRadius = normalizeRadius(defaultHeatmapSize, options.resolution);
   const thresholdDensity = createDensityBuffer(rasterPoints, undefined, options.resolution, thresholdRadius);
-  const maxThresholdDensity = getMaxDensity(thresholdDensity);
-  const visiblePoints = filterPointsByThreshold(
-    rasterPoints,
+  const thresholdScale = getDensityPercentile(thresholdDensity, heatmapThresholdPercentile) || getMaxDensity(thresholdDensity);
+  const imageData = context.createImageData(options.resolution, options.resolution);
+
+  colorizeDensityBuffer(
+    imageData.data,
+    visualDensity,
     thresholdDensity,
-    maxThresholdDensity,
+    thresholdScale,
+    densityScale,
     options.threshold,
-    options.resolution,
   );
-
-  if (visiblePoints.length <= 0) {
-    return canvas;
-  }
-
-  const combinedVisualDensity = createDensityBuffer(visiblePoints, undefined, options.resolution, options.radius);
-  const maxDensity = getMaxDensity(combinedVisualDensity);
-
-  if (maxDensity <= 0) {
-    return canvas;
-  }
-
-  for (const eventName of REPLAY_EVENT_ICON_NAMES) {
-    const density = createDensityBuffer(visiblePoints, eventName, options.resolution, options.radius);
-    eventDensityLayers.push({ eventName, density });
-  }
-
-  for (const eventDensityLayer of eventDensityLayers) {
-    colorizeDensityBuffer(imageData.data, eventDensityLayer, maxDensity, options);
-  }
 
   context.putImageData(imageData, 0, 0);
   return canvas;
@@ -313,7 +317,6 @@ function createLootToCombatHeatmapLayer(
   options: {
     resolution: number;
     radius: number;
-    brightness: number;
     threshold: number;
   },
 ): HTMLCanvasElement {
@@ -336,9 +339,15 @@ function createLootToCombatHeatmapLayer(
 
   const thresholdRadius = normalizeRadius(defaultHeatmapSize, options.resolution);
   const thresholdDensity = createDensityBuffer(rasterPoints, undefined, options.resolution, thresholdRadius);
-  const maxThresholdDensity = getMaxDensity(thresholdDensity);
   const lootDensity = createDensityBuffer(lootPoints, undefined, options.resolution, options.radius);
   const combatDensity = createDensityBuffer(combatPoints, undefined, options.resolution, options.radius);
+  const evidenceDensity = combineDensityBuffers(lootDensity, combatDensity);
+  const evidenceScale = getDensityPercentile(evidenceDensity, heatmapNormalizationPercentile);
+  if (evidenceScale <= 0) {
+    return canvas;
+  }
+
+  const thresholdScale = getDensityPercentile(thresholdDensity, heatmapThresholdPercentile) || getMaxDensity(thresholdDensity);
   const lootBaseline = getPositiveDensityMean(lootDensity);
   const combatBaseline = getPositiveDensityMean(combatDensity);
   const imageData = context.createImageData(options.resolution, options.resolution);
@@ -348,12 +357,21 @@ function createLootToCombatHeatmapLayer(
     hot: parseHexColor(lootToCombatHeatmapHotColor),
   };
 
-  colorizeLootToCombatBuffer(imageData.data, lootDensity, combatDensity, thresholdDensity, maxThresholdDensity, palette, {
-    brightness: options.brightness,
-    combatBaseline,
-    lootBaseline,
-    threshold: options.threshold,
-  });
+  colorizeLootToCombatBuffer(
+    imageData.data,
+    lootDensity,
+    combatDensity,
+    evidenceDensity,
+    thresholdDensity,
+    thresholdScale,
+    evidenceScale,
+    palette,
+    {
+      combatBaseline,
+      lootBaseline,
+      threshold: options.threshold,
+    },
+  );
 
   context.putImageData(imageData, 0, 0);
   return canvas;
@@ -388,30 +406,38 @@ function createDensityBuffer(
   return density;
 }
 
+function combineDensityBuffers(left: Float32Array, right: Float32Array): Float32Array {
+  const combined = new Float32Array(left.length);
+  for (let index = 0; index < left.length; index += 1) {
+    combined[index] = left[index] + right[index];
+  }
+
+  return combined;
+}
+
 function colorizeLootToCombatBuffer(
   target: Uint8ClampedArray,
   lootDensity: Float32Array,
   combatDensity: Float32Array,
+  evidenceDensity: Float32Array,
   thresholdDensity: Float32Array,
-  maxThresholdDensity: number,
+  thresholdScale: number,
+  evidenceScale: number,
   palette: RatioHeatmapPalette,
   options: {
-    brightness: number;
     combatBaseline: number;
     lootBaseline: number;
     threshold: number;
   },
 ): void {
-  const brightnessScale = options.brightness / (defaultHeatmapBrightness / 100);
-
   for (let index = 0; index < lootDensity.length; index += 1) {
     const evidence = lootDensity[index] + combatDensity[index];
-    if (evidence <= 0 || maxThresholdDensity <= 0) {
+    if (evidence <= 0) {
       continue;
     }
 
-    const thresholdEvidence = thresholdDensity[index] / maxThresholdDensity;
-    if (thresholdEvidence < options.threshold) {
+    const thresholdSupport = normalizeDensityValue(thresholdDensity[index], thresholdScale);
+    if (thresholdSupport < options.threshold) {
       continue;
     }
 
@@ -424,26 +450,22 @@ function colorizeLootToCombatBuffer(
 
     const score = clamp((normalizedLoot - normalizedCombat) / normalizedEvidence, -1, 1);
     const ratioStrength = Math.pow(Math.abs(score), 0.7);
-    if (ratioStrength <= 0.03) {
+    const evidenceStrength = easeHeatmapIntensity(normalizeDensityValue(evidenceDensity[index], evidenceScale));
+    if (evidenceStrength <= 0) {
       continue;
     }
 
-    const evidenceStrength = Math.sqrt(clamp(thresholdEvidence, 0, 1));
-    const color = interpolateRatioHeatmapColor(score, ratioStrength, palette);
-    const alpha = clamp(evidenceStrength * (0.18 + 0.82 * ratioStrength) * brightnessScale, 0, 0.92);
-    if (alpha <= 0) {
-      continue;
-    }
-
-    blendPixel(target, index * 4, color, alpha);
+    const colorStrength = clamp(evidenceStrength * ratioStrength, 0, 1);
+    const color = interpolateRatioHeatmapColor(score, colorStrength, palette);
+    writeOpaquePixel(target, index * 4, color);
   }
 }
 
-function interpolateRatioHeatmapColor(
-  score: number,
-  ratioStrength: number,
-  palette: RatioHeatmapPalette,
-): { r: number; g: number; b: number } {
+function interpolateRatioHeatmapColor(score: number, ratioStrength: number, palette: RatioHeatmapPalette): HeatmapColor {
+  if (Math.abs(score) <= 0.001 || ratioStrength <= 0) {
+    return palette.neutral;
+  }
+
   const endpoint = score >= 0 ? palette.hot : palette.cold;
   return {
     r: Math.round(interpolate(palette.neutral.r, endpoint.r, ratioStrength)),
@@ -460,63 +482,34 @@ function getRasterHeatmapPoints(points: ReplayHeatmapPoint[], resolution: number
   }));
 }
 
-function filterPointsByThreshold(
-  points: RasterHeatmapPoint[],
-  thresholdDensity: Float32Array,
-  maxThresholdDensity: number,
-  threshold: number,
-  resolution: number,
-): RasterHeatmapPoint[] {
-  if (threshold <= 0 || maxThresholdDensity <= 0) {
-    return points;
-  }
-
-  return points.filter((point) => {
-    const density = thresholdDensity[point.centerY * resolution + point.centerX];
-    return density / maxThresholdDensity >= threshold;
-  });
-}
-
 function colorizeDensityBuffer(
   target: Uint8ClampedArray,
-  eventDensityLayer: EventDensityLayer,
-  maxDensity: number,
-  options: {
-    brightness: number;
-    threshold: number;
-  },
+  density: Float32Array,
+  thresholdDensity: Float32Array,
+  thresholdScale: number,
+  densityScale: number,
+  threshold: number,
 ): void {
-  const color = parseHexColor(getReplayEventColor(eventDensityLayer.eventName));
-
-  for (let index = 0; index < eventDensityLayer.density.length; index += 1) {
-    const normalizedDensity = eventDensityLayer.density[index] / maxDensity;
-    const intensity = Math.sqrt(clamp(normalizedDensity, 0, 1));
-    const alpha = clamp(intensity * 1.18 * options.brightness, 0, 1);
-    if (alpha <= 0) {
+  for (let index = 0; index < density.length; index += 1) {
+    const thresholdSupport = normalizeDensityValue(thresholdDensity[index], thresholdScale);
+    if (thresholdSupport < threshold) {
       continue;
     }
 
-    blendPixel(target, index * 4, color, alpha);
+    const intensity = easeHeatmapIntensity(normalizeDensityValue(density[index], densityScale));
+    if (intensity <= 0) {
+      continue;
+    }
+
+    writeOpaquePixel(target, index * 4, getHeatmapRampColor(intensity, densityHeatmapColorStops));
   }
 }
 
-function blendPixel(
-  target: Uint8ClampedArray,
-  offset: number,
-  color: { r: number; g: number; b: number },
-  alpha: number,
-): void {
-  const destinationAlpha = target[offset + 3] / 255;
-  const outputAlpha = alpha + destinationAlpha * (1 - alpha);
-
-  if (outputAlpha <= 0) {
-    return;
-  }
-
-  target[offset] = Math.round((color.r * alpha + target[offset] * destinationAlpha * (1 - alpha)) / outputAlpha);
-  target[offset + 1] = Math.round((color.g * alpha + target[offset + 1] * destinationAlpha * (1 - alpha)) / outputAlpha);
-  target[offset + 2] = Math.round((color.b * alpha + target[offset + 2] * destinationAlpha * (1 - alpha)) / outputAlpha);
-  target[offset + 3] = Math.round(outputAlpha * 255);
+function writeOpaquePixel(target: Uint8ClampedArray, offset: number, color: HeatmapColor): void {
+  target[offset] = color.r;
+  target[offset + 1] = color.g;
+  target[offset + 2] = color.b;
+  target[offset + 3] = 255;
 }
 
 function getHeatmapKernel(radius: number): HeatmapKernel {
@@ -558,14 +551,30 @@ function normalizeRadius(size: number | undefined, resolution: number): number {
   return Math.round(clamp(resolution * ((size ?? defaultHeatmapSize) / 1000), 8, resolution / 5));
 }
 
-function normalizeBrightness(value: number | undefined): number {
-  const brightness = value ?? defaultHeatmapBrightness;
-  return Number.isFinite(brightness) ? Math.max(0, brightness / 100) : defaultHeatmapBrightness / 100;
+function normalizeOpacity(value: number | undefined): number {
+  const opacity = value ?? defaultHeatmapOpacity;
+  return Number.isFinite(opacity) ? clamp(opacity / maxHeatmapOpacity, 0, 1) : 1;
 }
 
 function normalizeThreshold(value: number | undefined): number {
   const threshold = value ?? 5;
   return Number.isFinite(threshold) ? threshold / 100 : 0.05;
+}
+
+function normalizeDensityValue(value: number, scale: number): number {
+  if (value <= 0) {
+    return 0;
+  }
+
+  if (scale <= 0) {
+    return 1;
+  }
+
+  return clamp(value / scale, 0, 1);
+}
+
+function easeHeatmapIntensity(value: number): number {
+  return Math.pow(clamp(value, 0, 1), 0.58);
 }
 
 function getMaxDensity(density: Float32Array): number {
@@ -575,6 +584,23 @@ function getMaxDensity(density: Float32Array): number {
   }
 
   return maxDensity;
+}
+
+function getDensityPercentile(density: Float32Array, percentile: number): number {
+  const values: number[] = [];
+  for (const value of density) {
+    if (value > 0 && Number.isFinite(value)) {
+      values.push(value);
+    }
+  }
+
+  if (!values.length) {
+    return 0;
+  }
+
+  values.sort((left, right) => left - right);
+  const position = Math.round(clamp(percentile, 0, 1) * (values.length - 1));
+  return values[position] ?? 0;
 }
 
 function getPositiveDensityMean(density: Float32Array): number {
@@ -593,13 +619,42 @@ function getPositiveDensityMean(density: Float32Array): number {
   return activeCells > 0 ? totalDensity / activeCells : 0;
 }
 
-function parseHexColor(color: string): { r: number; g: number; b: number } {
+function parseHexColor(color: string): HeatmapColor {
   const normalized = color.replace('#', '');
   return {
     r: Number.parseInt(normalized.slice(0, 2), 16),
     g: Number.parseInt(normalized.slice(2, 4), 16),
     b: Number.parseInt(normalized.slice(4, 6), 16),
   };
+}
+
+function interpolateColor(
+  start: HeatmapColor,
+  end: HeatmapColor,
+  amount: number,
+): HeatmapColor {
+  return {
+    r: Math.round(interpolate(start.r, end.r, amount)),
+    g: Math.round(interpolate(start.g, end.g, amount)),
+    b: Math.round(interpolate(start.b, end.b, amount)),
+  };
+}
+
+function getHeatmapRampColor(value: number, colorStops: HeatmapColorStop[]): HeatmapColor {
+  const normalizedValue = clamp(value, 0, 1);
+  let previousStop = colorStops[0];
+
+  for (let index = 1; index < colorStops.length; index += 1) {
+    const stop = colorStops[index];
+    if (normalizedValue <= stop.position) {
+      const span = stop.position - previousStop.position || 1;
+      return interpolateColor(previousStop.color, stop.color, (normalizedValue - previousStop.position) / span);
+    }
+
+    previousStop = stop;
+  }
+
+  return colorStops[colorStops.length - 1].color;
 }
 
 function clamp(value: number, min: number, max: number): number {

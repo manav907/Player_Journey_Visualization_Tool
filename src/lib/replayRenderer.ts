@@ -42,7 +42,7 @@ export interface ReplayDrawOptions {
   viewMode?: 'replay' | 'heatmap';
   heatmapPoints?: ReplayHeatmapPoint[];
   heatmapSize?: number;
-  heatmapBrightness?: number;
+  heatmapOpacity?: number;
   heatmapThreshold?: number;
   heatmapFilterName?: ReplayHeatmapFilterName;
 }
@@ -126,7 +126,7 @@ export function drawReplay(options: ReplayDrawOptions): void {
   if (options.viewMode === 'heatmap') {
     drawReplayHeatmap(ctx, mapArea, options.heatmapPoints ?? [], {
       size: options.heatmapSize,
-      brightness: options.heatmapBrightness,
+      opacity: options.heatmapOpacity,
       threshold: options.heatmapThreshold,
       filterName: options.heatmapFilterName,
     });

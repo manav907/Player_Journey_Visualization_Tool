@@ -24,8 +24,8 @@ import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
 import {
   REPLAY_HEATMAP_FILTERS,
-  defaultHeatmapBrightness,
-  formatHeatmapBrightnessLabel,
+  defaultHeatmapOpacity,
+  formatHeatmapOpacityLabel,
   getReplayHeatmapFilterColor,
   getReplayHeatmapFilterEvents,
   getReplayHeatmapFilterIconEvent,
@@ -34,7 +34,7 @@ import {
   heatmapControlHelpText,
   isReplayHeatmapEventName,
   isReplayLootToCombatFilter,
-  maxHeatmapBrightness,
+  maxHeatmapOpacity,
   type ReplayHeatmapFilterName,
 } from '../lib/replayHeatmap';
 import {
@@ -117,7 +117,7 @@ const selectedEvents = computed<ReplayEventName[]>({
   },
 });
 const heatmapSize = ref(28);
-const heatmapBrightness = ref(defaultHeatmapBrightness);
+const heatmapOpacity = ref(defaultHeatmapOpacity);
 const heatmapThreshold = ref(5);
 const heatmapSizeSliderValue = computed({
   get: () => clampFinite(heatmapSize.value, 8, 50),
@@ -125,10 +125,10 @@ const heatmapSizeSliderValue = computed({
     heatmapSize.value = value;
   },
 });
-const heatmapBrightnessSliderValue = computed({
-  get: () => clampFinite(heatmapBrightness.value, 0, maxHeatmapBrightness),
+const heatmapOpacitySliderValue = computed({
+  get: () => clampFinite(heatmapOpacity.value, 0, maxHeatmapOpacity),
   set: (value: number) => {
-    heatmapBrightness.value = value;
+    heatmapOpacity.value = value;
   },
 });
 const heatmapThresholdSliderValue = computed({
@@ -470,7 +470,7 @@ function renderCanvas(): void {
     viewMode: viewMode.value,
     heatmapPoints: heatmapPoints.value,
     heatmapSize: heatmapSize.value,
-    heatmapBrightness: heatmapBrightness.value,
+    heatmapOpacity: heatmapOpacity.value,
     heatmapThreshold: heatmapThreshold.value,
     heatmapFilterName: selectedHeatmapEvent.value,
   });
@@ -922,7 +922,7 @@ watch(
     replayPointLimit,
     viewMode,
     heatmapSize,
-    heatmapBrightness,
+    heatmapOpacity,
     heatmapThreshold,
   ],
   () => {
@@ -1186,28 +1186,28 @@ onBeforeUnmount(() => {
             <div class="point-limit-row">
               <div class="block-header">
                 <span class="field-label-with-help">
-                  <span>Brightness</span>
-                  <el-tooltip :content="heatmapControlHelpText.brightness" placement="top" :show-after="180">
-                    <el-icon class="field-help-icon" aria-label="Brightness help">
+                  <span>Opacity</span>
+                  <el-tooltip :content="heatmapControlHelpText.opacity" placement="top" :show-after="180">
+                    <el-icon class="field-help-icon" aria-label="Opacity help">
                       <InfoFilled />
                     </el-icon>
                   </el-tooltip>
                 </span>
                 <el-input-number
-                  v-model="heatmapBrightness"
+                  v-model="heatmapOpacity"
                   class="heatmap-manual-input"
                   controls-position="right"
                   :step="10"
                   size="small"
-                  aria-label="Heatmap brightness"
+                  aria-label="Heatmap opacity"
                 />
               </div>
               <el-slider
-                v-model="heatmapBrightnessSliderValue"
+                v-model="heatmapOpacitySliderValue"
                 :min="0"
-                :max="maxHeatmapBrightness"
+                :max="maxHeatmapOpacity"
                 :step="10"
-                :format-tooltip="formatHeatmapBrightnessLabel"
+                :format-tooltip="formatHeatmapOpacityLabel"
               />
             </div>
             <div class="point-limit-row">

@@ -75,7 +75,7 @@ export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry
     label: 'Loot to Combat',
     code: 'LootToCombat',
     summary: 'A hot/cold ratio heatmap comparing loot density against combat-zone density.',
-    readAs: 'Blue areas are loot-dominant; orange areas are combat-dominant.',
+    readAs: 'Blue areas are loot-dominant, orange areas are combat-dominant, and pale areas are more balanced.',
     doNotAssume: 'This is not player exposure normalized, and it does not include storm deaths as combat.',
     useFor: 'Finding safe loot pockets, contested loot zones, and low-value danger areas.',
   },
