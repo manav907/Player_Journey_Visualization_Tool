@@ -28,6 +28,7 @@ import {
   isReplayHeatmapEventName,
   isReplayHeatmapPointEventName,
   isReplayLootToCombatFilter,
+  isReplaySpawnHeatmapFilter,
   maxHeatmapOpacity,
   type ReplayHeatmapFilterName,
   type ReplayHeatmapPoint,
@@ -57,6 +58,32 @@ interface HeatmapInspectionStats {
   playerTravel: number;
   botTravel: number;
   travel: number;
+}
+
+interface SpawnEntityOutcome {
+  matchId: string;
+  playerId: string;
+  playerType: 'human' | 'bot';
+  spawnPoint: ReplayHeatmapPoint;
+  observedMs: number;
+  kills: number;
+  loot: number;
+  combat: number;
+  travel: number;
+  hasDeathSignal: boolean;
+}
+
+interface SpawnOutcomeStats {
+  entities: number;
+  humans: number;
+  bots: number;
+  matches: number;
+  deathSignalEntities: number;
+  avgObservedMs: number;
+  avgKills: number;
+  avgLoot: number;
+  avgCombat: number;
+  avgTravel: number;
 }
 
 const mapSources: Record<MapId, string> = {
@@ -245,6 +272,7 @@ const inspectionPoints = computed<ReplayHeatmapPoint[]>(() => {
 });
 
 const fullMapStats = computed(() => summarizeInspectionStats(inspectionPoints.value));
+const isSpawnHeatmapSelected = computed(() => isReplaySpawnHeatmapFilter(selectedEvent.value));
 
 const inspectionStats = computed(() => {
   if (!showHoverStats.value || !coordinateHud.value.visible) {
@@ -256,6 +284,43 @@ const inspectionStats = computed(() => {
   const centerY = coordinateHud.value.mapY;
   return summarizeInspectionStats(
     inspectionPoints.value.filter((point) => squaredDistance(point.px, point.py, centerX, centerY) <= radiusSquared),
+  );
+});
+
+const selectedAreaPointCount = computed(() => {
+  if (!showHoverStats.value || !coordinateHud.value.visible) {
+    return 0;
+  }
+
+  const radiusSquared = inspectionRadius.value * inspectionRadius.value;
+  const centerX = coordinateHud.value.mapX;
+  const centerY = coordinateHud.value.mapY;
+  return heatmapPoints.value.filter((point) => squaredDistance(point.px, point.py, centerX, centerY) <= radiusSquared)
+    .length;
+});
+
+const spawnOutcomes = computed<SpawnEntityOutcome[]>(() => {
+  if (!isSpawnHeatmapSelected.value) {
+    return [];
+  }
+
+  return filteredMatches.value.flatMap((match) => buildSpawnEntityOutcomes(match, selectedEvent.value));
+});
+
+const fullSpawnStats = computed(() => summarizeSpawnOutcomes(spawnOutcomes.value));
+
+const areaSpawnStats = computed(() => {
+  if (!showHoverStats.value || !coordinateHud.value.visible) {
+    return emptySpawnOutcomeStats();
+  }
+
+  const radiusSquared = inspectionRadius.value * inspectionRadius.value;
+  const centerX = coordinateHud.value.mapX;
+  const centerY = coordinateHud.value.mapY;
+  return summarizeSpawnOutcomes(
+    spawnOutcomes.value.filter(
+      (outcome) => squaredDistance(outcome.spawnPoint.px, outcome.spawnPoint.py, centerX, centerY) <= radiusSquared,
+    ),
   );
 });
 
@@ -572,6 +637,42 @@ function matchInDateRange(match: ReplayMatch, dateKeys: Set<string>): boolean {
   return folders.length === 0 || folders.some((folder) => dateKeys.has(folder));
 }
 
+function buildSpawnEntityOutcomes(match: ReplayMatch, filterName: ReplayHeatmapFilterName): SpawnEntityOutcome[] {
+  if (!isReplaySpawnHeatmapFilter(filterName)) {
+    return [];
+  }
+
+  const playersById = new Map(match.players.map((player) => [player.id, player]));
+  const spawnPoints = getReplayHeatmapPoints(match, {
+    filterName,
+    filter: shouldIncludeHeatmapSourceEvent,
+  });
+
+  return spawnPoints.map((spawnPoint) => {
+    const player = playersById.get(spawnPoint.playerId);
+    const playerEvents = match.events
+      .filter((event) => event.playerId === spawnPoint.playerId)
+      .sort(compareReplayEventOrder);
+    const eventsAfterSpawn = playerEvents.filter((event) => event.t >= spawnPoint.t);
+    const deathEvent = eventsAfterSpawn.find((event) => isDeathSignalEvent(event.event));
+    const lastEvent =
+      deathEvent ?? eventsAfterSpawn[eventsAfterSpawn.length - 1] ?? playerEvents[playerEvents.length - 1];
+
+    return {
+      matchId: match.id,
+      playerId: spawnPoint.playerId,
+      playerType: player?.type ?? (isBotId(spawnPoint.playerId) ? 'bot' : 'human'),
+      spawnPoint,
+      observedMs: Math.max(0, (lastEvent?.t ?? spawnPoint.t) - spawnPoint.t),
+      kills: eventsAfterSpawn.filter((event) => event.event === 'Kill' || event.event === 'BotKill').length,
+      loot: eventsAfterSpawn.filter((event) => event.event === 'Loot').length,
+      combat: eventsAfterSpawn.filter((event) => isReplayCombatZoneEvent(event.event)).length,
+      travel: eventsAfterSpawn.filter((event) => event.event === 'Position' || event.event === 'BotPosition').length,
+      hasDeathSignal: Boolean(deathEvent),
+    };
+  });
+}
+
 function parseDataDay(folder: string): DataDay | undefined {
   const match = /^([A-Za-z]+)_(\d{1,2})$/.exec(folder);
   if (!match) {
@@ -647,6 +748,44 @@ function summarizeInspectionStats(points: ReplayHeatmapPoint[]): HeatmapInspecti
   return stats;
 }
 
+function summarizeSpawnOutcomes(outcomes: SpawnEntityOutcome[]): SpawnOutcomeStats {
+  if (!outcomes.length) {
+    return emptySpawnOutcomeStats();
+  }
+
+  const matches = new Set(outcomes.map((outcome) => outcome.matchId));
+  const humans = outcomes.filter((outcome) => outcome.playerType === 'human').length;
+  const bots = outcomes.length - humans;
+
+  return {
+    entities: outcomes.length,
+    humans,
+    bots,
+    matches: matches.size,
+    deathSignalEntities: outcomes.filter((outcome) => outcome.hasDeathSignal).length,
+    avgObservedMs: average(outcomes.map((outcome) => outcome.observedMs)),
+    avgKills: average(outcomes.map((outcome) => outcome.kills)),
+    avgLoot: average(outcomes.map((outcome) => outcome.loot)),
+    avgCombat: average(outcomes.map((outcome) => outcome.combat)),
+    avgTravel: average(outcomes.map((outcome) => outcome.travel)),
+  };
+}
+
+function emptySpawnOutcomeStats(): SpawnOutcomeStats {
+  return {
+    entities: 0,
+    humans: 0,
+    bots: 0,
+    matches: 0,
+    deathSignalEntities: 0,
+    avgObservedMs: 0,
+    avgKills: 0,
+    avgLoot: 0,
+    avgCombat: 0,
+    avgTravel: 0,
+  };
+}
+
 function emptyInspectionStats(): HeatmapInspectionStats {
   return {
     samples: 0,
@@ -664,6 +803,14 @@ function emptyInspectionStats(): HeatmapInspectionStats {
 
 function squaredDistance(x: number, y: number, centerX: number, centerY: number): number {
   return (x - centerX) ** 2 + (y - centerY) ** 2;
+}
+
+function average(values: number[]): number {
+  if (!values.length) {
+    return 0;
+  }
+
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 function formatAreaStat(value: number, total: number): string {
@@ -696,8 +843,32 @@ function formatAreaRatio(numerator: number, denominator: number): string {
   return `${ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1)}:1`;
 }
 
+function formatAverageCount(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(1) : '0.0';
+}
+
+function formatDuration(value: number): string {
+  const totalSeconds = Math.round(Math.max(0, value) / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (minutes <= 0) {
+    return `${seconds}s`;
+  }
+
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function isDeathSignalEvent(eventName: ReplayEvent['event']): boolean {
+  return eventName === 'Killed' || eventName === 'BotKilled' || eventName === 'KilledByStorm';
+}
+
 function isBotId(playerId: string): boolean {
   return /^\d+$/.test(playerId);
+}
+
+function compareReplayEventOrder(left: ReplayEvent, right: ReplayEvent): number {
+  return left.t - right.t || (left.sequence ?? 0) - (right.sequence ?? 0);
 }
 
 function formatDateTooltip(value: number): string {
@@ -851,6 +1022,133 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+
+    <aside class="heatmap-panel heatmap-inspector-panel">
+      <section class="control-block match-side-header">
+        <div>
+          <label class="field-label">Area Inspector</label>
+          <strong>{{ getReplayHeatmapFilterLabel(selectedEvent) }}</strong>
+        </div>
+      </section>
+
+      <section class="control-block">
+        <div class="block-header">
+          <label class="field-label">{{ isSpawnHeatmapSelected ? 'Spawn Outcomes' : 'Area Stats' }}</label>
+          <span class="selected-count">R {{ Math.round(inspectionRadius) }}</span>
+        </div>
+        <div v-if="!showHoverStats" class="empty-state">Hover stats are switched off.</div>
+        <div v-else-if="!coordinateHud.visible" class="empty-state">Hover the map to inspect this area.</div>
+        <template v-else-if="isSpawnHeatmapSelected">
+          <p class="inspector-note">
+            Survival uses first observed spawn position to first death signal, or last observed telemetry when no death
+            signal exists.
+          </p>
+          <div class="inspector-stat-grid">
+            <div class="info-item">
+              <span>Spawn Entities</span>
+              <strong>{{ areaSpawnStats.entities }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Selected Points</span>
+              <strong>{{ selectedAreaPointCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Matches</span>
+              <strong>{{ areaSpawnStats.matches }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Humans / Bots</span>
+              <strong>{{ areaSpawnStats.humans }} / {{ areaSpawnStats.bots }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Avg Survival</span>
+              <strong>{{ formatDuration(areaSpawnStats.avgObservedMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Death Signal Share</span>
+              <strong>{{ formatPercent(areaSpawnStats.deathSignalEntities, areaSpawnStats.entities) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Avg Kills</span>
+              <strong>{{ formatAverageCount(areaSpawnStats.avgKills) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Avg Loot</span>
+              <strong>{{ formatAverageCount(areaSpawnStats.avgLoot) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Avg Combat</span>
+              <strong>{{ formatAverageCount(areaSpawnStats.avgCombat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Avg Travel Samples</span>
+              <strong>{{ formatAverageCount(areaSpawnStats.avgTravel) }}</strong>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="inspector-stat-grid">
+            <div class="info-item">
+              <span>Selected Points</span>
+              <strong>{{ selectedAreaPointCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Events</span>
+              <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Combat</span>
+              <strong>{{ formatAreaStat(inspectionStats.combat, fullMapStats.combat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Loot</span>
+              <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Travel</span>
+              <strong>{{ formatAreaStat(inspectionStats.travel, fullMapStats.travel) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Loot : Combat</span>
+              <strong>{{ formatAreaRatio(inspectionStats.loot, inspectionStats.combat) }}</strong>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <section v-if="isSpawnHeatmapSelected" class="control-block">
+        <div class="block-header">
+          <label class="field-label">Full-Map Spawn Baseline</label>
+          <span class="selected-count">{{ fullSpawnStats.entities }} entities</span>
+        </div>
+        <div class="inspector-stat-grid">
+          <div class="info-item">
+            <span>Matches</span>
+            <strong>{{ fullSpawnStats.matches }}</strong>
+          </div>
+          <div class="info-item">
+            <span>Humans / Bots</span>
+            <strong>{{ fullSpawnStats.humans }} / {{ fullSpawnStats.bots }}</strong>
+          </div>
+          <div class="info-item">
+            <span>Avg Survival</span>
+            <strong>{{ formatDuration(fullSpawnStats.avgObservedMs) }}</strong>
+          </div>
+          <div class="info-item">
+            <span>Death Signal Share</span>
+            <strong>{{ formatPercent(fullSpawnStats.deathSignalEntities, fullSpawnStats.entities) }}</strong>
+          </div>
+          <div class="info-item">
+            <span>Avg Kills</span>
+            <strong>{{ formatAverageCount(fullSpawnStats.avgKills) }}</strong>
+          </div>
+          <div class="info-item">
+            <span>Avg Loot</span>
+            <strong>{{ formatAverageCount(fullSpawnStats.avgLoot) }}</strong>
+          </div>
+        </div>
+      </section>
+    </aside>
 
     <aside class="heatmap-panel">
       <section class="control-block match-side-header">
