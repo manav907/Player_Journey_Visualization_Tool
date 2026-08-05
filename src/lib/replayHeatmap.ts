@@ -34,6 +34,12 @@ interface EventDensityLayer {
   density: Float32Array;
 }
 
+interface RasterHeatmapPoint {
+  event: ReplayIconEventName;
+  centerX: number;
+  centerY: number;
+}
+
 const defaultHeatmapResolution = 512;
 const defaultHeatmapSize = 28;
 export const defaultHeatmapBrightness = 500;
@@ -205,16 +211,32 @@ function createReplayHeatmapLayer(
 
   const imageData = context.createImageData(options.resolution, options.resolution);
   const eventDensityLayers: EventDensityLayer[] = [];
-  let maxDensity = 0;
+  const rasterPoints = getRasterHeatmapPoints(points, options.resolution);
+  const thresholdRadius = normalizeRadius(defaultHeatmapSize, options.resolution);
+  const thresholdDensity = createDensityBuffer(rasterPoints, undefined, options.resolution, thresholdRadius);
+  const maxThresholdDensity = getMaxDensity(thresholdDensity);
+  const visiblePoints = filterPointsByThreshold(
+    rasterPoints,
+    thresholdDensity,
+    maxThresholdDensity,
+    options.threshold,
+    options.resolution,
+  );
 
-  for (const eventName of REPLAY_EVENT_ICON_NAMES) {
-    const density = createDensityBuffer(points, eventName, options.resolution, options.radius);
-    maxDensity = Math.max(maxDensity, getMaxDensity(density));
-    eventDensityLayers.push({ eventName, density });
+  if (visiblePoints.length <= 0) {
+    return canvas;
   }
+
+  const combinedVisualDensity = createDensityBuffer(visiblePoints, undefined, options.resolution, options.radius);
+  const maxDensity = getMaxDensity(combinedVisualDensity);
 
   if (maxDensity <= 0) {
     return canvas;
+  }
+
+  for (const eventName of REPLAY_EVENT_ICON_NAMES) {
+    const density = createDensityBuffer(visiblePoints, eventName, options.resolution, options.radius);
+    eventDensityLayers.push({ eventName, density });
   }
 
   for (const eventDensityLayer of eventDensityLayers) {
@@ -226,8 +248,8 @@ function createReplayHeatmapLayer(
 }
 
 function createDensityBuffer(
-  points: ReplayHeatmapPoint[],
-  eventName: ReplayIconEventName,
+  points: RasterHeatmapPoint[],
+  eventName: ReplayIconEventName | undefined,
   resolution: number,
   radius: number,
 ): Float32Array {
@@ -235,16 +257,13 @@ function createDensityBuffer(
   const kernel = getHeatmapKernel(radius);
 
   for (const point of points) {
-    if (point.event !== eventName) {
+    if (eventName && point.event !== eventName) {
       continue;
     }
 
-    const centerX = clamp(Math.round((point.px / 1024) * (resolution - 1)), 0, resolution - 1);
-    const centerY = clamp(Math.round((point.py / 1024) * (resolution - 1)), 0, resolution - 1);
-
     for (const offset of kernel.offsets) {
-      const x = centerX + offset.dx;
-      const y = centerY + offset.dy;
+      const x = point.centerX + offset.dx;
+      const y = point.centerY + offset.dy;
 
       if (x < 0 || x >= resolution || y < 0 || y >= resolution) {
         continue;
@@ -257,6 +276,31 @@ function createDensityBuffer(
   return density;
 }
 
+function getRasterHeatmapPoints(points: ReplayHeatmapPoint[], resolution: number): RasterHeatmapPoint[] {
+  return points.map((point) => ({
+    event: point.event,
+    centerX: clamp(Math.round((point.px / 1024) * (resolution - 1)), 0, resolution - 1),
+    centerY: clamp(Math.round((point.py / 1024) * (resolution - 1)), 0, resolution - 1),
+  }));
+}
+
+function filterPointsByThreshold(
+  points: RasterHeatmapPoint[],
+  thresholdDensity: Float32Array,
+  maxThresholdDensity: number,
+  threshold: number,
+  resolution: number,
+): RasterHeatmapPoint[] {
+  if (threshold <= 0 || maxThresholdDensity <= 0) {
+    return points;
+  }
+
+  return points.filter((point) => {
+    const density = thresholdDensity[point.centerY * resolution + point.centerX];
+    return density / maxThresholdDensity >= threshold;
+  });
+}
+
 function colorizeDensityBuffer(
   target: Uint8ClampedArray,
   eventDensityLayer: EventDensityLayer,
@@ -267,15 +311,10 @@ function colorizeDensityBuffer(
   },
 ): void {
   const color = parseHexColor(getReplayEventColor(eventDensityLayer.eventName));
-  const range = Math.max(0.01, 1 - options.threshold);
 
   for (let index = 0; index < eventDensityLayer.density.length; index += 1) {
     const normalizedDensity = eventDensityLayer.density[index] / maxDensity;
-    if (normalizedDensity < options.threshold) {
-      continue;
-    }
-
-    const intensity = Math.sqrt(clamp((normalizedDensity - options.threshold) / range, 0, 1));
+    const intensity = Math.sqrt(clamp(normalizedDensity, 0, 1));
     const alpha = clamp(intensity * 1.18 * options.brightness, 0, 1);
     if (alpha <= 0) {
       continue;
