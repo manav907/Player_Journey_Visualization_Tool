@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "heatmap:area": "python scripts/heatmap_area_stats.py",
     "preview": "vite preview"
   },
   "dependencies": {
