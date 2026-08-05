@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, CaretBottom, CaretTop, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowLeft, CaretBottom, CaretTop, RefreshLeft, Switch, VideoPause, VideoPlay } from '@element-plus/icons-vue';
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -43,6 +43,7 @@ import {
   type ReplayInteractionTarget,
 } from '../lib/replayRenderer';
 import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
+import { useHeatmapEventQuickToggle } from '../lib/useHeatmapEventQuickToggle';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -70,7 +71,6 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
 const selectedReplayEvents = ref<ReplayEventName[]>([...eventFilters]);
-const selectedHeatmapEvent = ref<ReplayHeatmapFilterName>('Loot');
 const openDisplaySections = ref(['display-events']);
 const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
@@ -84,6 +84,15 @@ const showEvents = ref(true);
 const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
+const {
+  selectedHeatmapEvent,
+  canQuickToggleHeatmapEvent,
+  quickToggleHeatmapLabel,
+  selectHeatmapEvent,
+  togglePreviousHeatmapEvent,
+} = useHeatmapEventQuickToggle({
+  enabled: () => viewMode.value === 'heatmap',
+});
 const selectedEvents = computed<ReplayEventName[]>({
   get: () =>
     viewMode.value === 'heatmap' ? getReplayHeatmapFilterEvents(selectedHeatmapEvent.value) : selectedReplayEvents.value,
@@ -1163,8 +1172,31 @@ onBeforeUnmount(() => {
                 </template>
               </div>
 
-              <label class="field-label event-types-label">Event Types</label>
-              <el-radio-group v-if="viewMode === 'heatmap'" v-model="selectedHeatmapEvent" class="event-filter-list">
+              <div class="event-types-header">
+                <label class="field-label event-types-label">Event Types</label>
+                <span v-if="viewMode === 'heatmap'" class="event-quick-toggle-action">
+                  <span class="event-quick-toggle-tip">{{ quickToggleHeatmapLabel }}</span>
+                  <el-tooltip :content="quickToggleHeatmapLabel" placement="top" :show-after="180">
+                    <span class="event-quick-toggle-wrapper">
+                      <el-button
+                        circle
+                        size="small"
+                        :icon="Switch"
+                        :disabled="!canQuickToggleHeatmapEvent"
+                        aria-label="Toggle previous event type"
+                        aria-keyshortcuts="T"
+                        @click="togglePreviousHeatmapEvent"
+                      />
+                    </span>
+                  </el-tooltip>
+                </span>
+              </div>
+              <el-radio-group
+                v-if="viewMode === 'heatmap'"
+                :model-value="selectedHeatmapEvent"
+                class="event-filter-list"
+                @update:model-value="selectHeatmapEvent"
+              >
                 <el-radio v-for="eventName in heatmapEventFilters" :key="eventName" :value="eventName">
                   <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
                     <template #content>

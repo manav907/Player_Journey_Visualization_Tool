@@ -644,6 +644,44 @@ body {
   margin-bottom: 10px;
 }
 
+.event-types-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 10px;
+}
+
+.event-types-header .field-label {
+  margin-bottom: 0;
+}
+
+.event-quick-toggle-action {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.event-quick-toggle-wrapper {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.event-quick-toggle-tip {
+  min-width: 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .event-filter-list {
   display: grid;
   gap: 8px;

@@ -62,6 +62,7 @@ const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
 const replayHeatmapEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_EVENTS);
 const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_COMBAT_ZONE_EVENTS);
+const replayHeatmapFilterSet = new Set<ReplayHeatmapFilterName>(REPLAY_HEATMAP_FILTERS);
 
 export function formatHeatmapBrightnessLabel(value: number): string {
   const displayValue = Math.round(clamp(value, 0, maxHeatmapBrightness) / heatmapBrightnessDisplayScale);
@@ -86,6 +87,10 @@ export function getReplayHeatmapFilterColor(filterName: ReplayHeatmapFilterName)
 
 export function isReplayHeatmapEventName(eventName: ReplayEventName): eventName is ReplayIconEventName {
   return replayHeatmapEventSet.has(eventName);
+}
+
+export function isReplayHeatmapFilterName(value: unknown): value is ReplayHeatmapFilterName {
+  return typeof value === 'string' && replayHeatmapFilterSet.has(value as ReplayHeatmapFilterName);
 }
 
 export function isReplayCombatZoneEvent(eventName: ReplayEventName): eventName is ReplayIconEventName {

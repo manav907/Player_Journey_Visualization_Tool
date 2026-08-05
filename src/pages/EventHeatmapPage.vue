@@ -10,7 +10,7 @@ const heatmapMapImageCache = new Map<string, HeatmapMapImageEntry>();
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft } from '@element-plus/icons-vue';
+import { ArrowLeft, Switch } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import {
@@ -29,6 +29,7 @@ import {
   type ReplayHeatmapPoint,
 } from '../lib/replayHeatmap';
 import type { ReplayIconEventName } from '../lib/replayIconStyles';
+import { useHeatmapEventQuickToggle } from '../lib/useHeatmapEventQuickToggle';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -67,7 +68,13 @@ const monthOrder: Record<string, number> = {
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
-const selectedEvent = ref<ReplayHeatmapFilterName>('Loot');
+const {
+  selectedHeatmapEvent: selectedEvent,
+  canQuickToggleHeatmapEvent,
+  quickToggleHeatmapLabel,
+  selectHeatmapEvent,
+  togglePreviousHeatmapEvent,
+} = useHeatmapEventQuickToggle();
 const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
 const heatmapBrightness = ref(defaultHeatmapBrightness);
@@ -525,8 +532,30 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="control-block">
-          <label class="field-label">Event Types</label>
-          <el-radio-group v-model="selectedEvent" class="event-filter-list">
+          <div class="event-types-header">
+            <label class="field-label">Event Types</label>
+            <span class="event-quick-toggle-action">
+              <span class="event-quick-toggle-tip">{{ quickToggleHeatmapLabel }}</span>
+              <el-tooltip :content="quickToggleHeatmapLabel" placement="top" :show-after="180">
+                <span class="event-quick-toggle-wrapper">
+                  <el-button
+                    circle
+                    size="small"
+                    :icon="Switch"
+                    :disabled="!canQuickToggleHeatmapEvent"
+                    aria-label="Toggle previous event type"
+                    aria-keyshortcuts="T"
+                    @click="togglePreviousHeatmapEvent"
+                  />
+                </span>
+              </el-tooltip>
+            </span>
+          </div>
+          <el-radio-group
+            :model-value="selectedEvent"
+            class="event-filter-list"
+            @update:model-value="selectHeatmapEvent"
+          >
             <el-radio v-for="eventName in heatmapEvents" :key="eventName" :value="eventName">
               <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
                 <template #content>
