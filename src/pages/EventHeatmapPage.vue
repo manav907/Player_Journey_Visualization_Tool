@@ -96,6 +96,14 @@ interface SpawnOutcomeDisplayGroup {
   stats: SpawnOutcomeGroupStats;
 }
 
+interface InspectionCursor {
+  mapX: number;
+  mapY: number;
+  x: number;
+  y: number;
+  isPinned: boolean;
+}
+
 const mapSources: Record<MapId, string> = {
   AmbroseValley: new URL('../assets/minimaps/AmbroseValley_Minimap.png', import.meta.url).href,
   GrandRift: new URL('../assets/minimaps/GrandRift_Minimap.png', import.meta.url).href,
@@ -137,11 +145,12 @@ const heatmapThreshold = ref(5);
 const inspectionRadius = ref(96);
 const showMapCoordinates = ref(true);
 const showHoverStats = ref(true);
+const pinnedInspectionCursor = ref<{ mapX: number; mapY: number } | undefined>();
 const heatmapSummaryHelpText =
   'Full-map totals for the selected map and date range. Selected Points follows the active heatmap filter; the other totals include all supported event and travel samples.';
 const coordinateHelpText = 'Shows map-space X/Y coordinates beside the cursor while hovering over the map.';
 const hoverStatsHelpText =
-  'Shows the inspection circle and local area stats. Hold Alt and use the mouse wheel over the map to resize the area.';
+  'Shows the inspection circle and local area stats. Hold Alt and click the map to drop the stats cursor; hold Alt and use the mouse wheel to resize it.';
 const summaryItemHelpText = {
   matches: 'Matches on the selected map inside the selected date range.',
   match: 'Single selected match id. All means the heatmap uses the selected map and date range.',
@@ -219,6 +228,43 @@ const {
   padding: 0,
   minSide: 280,
 });
+
+const activeInspectionCursor = computed<InspectionCursor | undefined>(() => {
+  if (!showHoverStats.value) {
+    return undefined;
+  }
+
+  if (pinnedInspectionCursor.value) {
+    const screenPoint = getMapScreenPoint(pinnedInspectionCursor.value.mapX, pinnedInspectionCursor.value.mapY);
+    if (!screenPoint) {
+      return undefined;
+    }
+
+    return {
+      ...pinnedInspectionCursor.value,
+      ...screenPoint,
+      isPinned: true,
+    };
+  }
+
+  if (!coordinateHud.value.visible) {
+    return undefined;
+  }
+
+  return {
+    x: coordinateHud.value.x,
+    y: coordinateHud.value.y,
+    mapX: coordinateHud.value.mapX,
+    mapY: coordinateHud.value.mapY,
+    isPinned: false,
+  };
+});
+const inspectionCursorModeLabel = computed(() => (pinnedInspectionCursor.value ? 'Dropped' : 'Preview'));
+const inspectionEmptyText = computed(() =>
+  pinnedInspectionCursor.value
+    ? 'Dropped stats cursor is outside the visible map. Pan or zoom back to it, or clear the cursor.'
+    : 'Hover the map to preview stats, or hold Alt and click to drop the stats cursor.',
+);
 
 const mapOptions = computed(() => {
   const options = new Map<MapId, string>();
@@ -306,26 +352,28 @@ const fullMapStats = computed(() => summarizeInspectionStats(inspectionPoints.va
 const isSpawnHeatmapSelected = computed(() => isReplaySpawnHeatmapFilter(selectedEvent.value));
 
 const inspectionStats = computed(() => {
-  if (!showHoverStats.value || !coordinateHud.value.visible) {
+  const cursor = activeInspectionCursor.value;
+  if (!cursor) {
     return emptyInspectionStats();
   }
 
   const radiusSquared = inspectionRadius.value * inspectionRadius.value;
-  const centerX = coordinateHud.value.mapX;
-  const centerY = coordinateHud.value.mapY;
+  const centerX = cursor.mapX;
+  const centerY = cursor.mapY;
   return summarizeInspectionStats(
     inspectionPoints.value.filter((point) => squaredDistance(point.px, point.py, centerX, centerY) <= radiusSquared),
   );
 });
 
 const selectedAreaPointCount = computed(() => {
-  if (!showHoverStats.value || !coordinateHud.value.visible) {
+  const cursor = activeInspectionCursor.value;
+  if (!cursor) {
     return 0;
   }
 
   const radiusSquared = inspectionRadius.value * inspectionRadius.value;
-  const centerX = coordinateHud.value.mapX;
-  const centerY = coordinateHud.value.mapY;
+  const centerX = cursor.mapX;
+  const centerY = cursor.mapY;
   return heatmapPoints.value.filter((point) => squaredDistance(point.px, point.py, centerX, centerY) <= radiusSquared)
     .length;
 });
@@ -341,13 +389,14 @@ const spawnOutcomes = computed<SpawnEntityOutcome[]>(() => {
 const fullSpawnStats = computed(() => summarizeSpawnOutcomes(spawnOutcomes.value));
 
 const areaSpawnStats = computed(() => {
-  if (!showHoverStats.value || !coordinateHud.value.visible) {
+  const cursor = activeInspectionCursor.value;
+  if (!cursor) {
     return emptySpawnOutcomeStats();
   }
 
   const radiusSquared = inspectionRadius.value * inspectionRadius.value;
-  const centerX = coordinateHud.value.mapX;
-  const centerY = coordinateHud.value.mapY;
+  const centerX = cursor.mapX;
+  const centerY = cursor.mapY;
   return summarizeSpawnOutcomes(
     spawnOutcomes.value.filter(
       (outcome) => squaredDistance(outcome.spawnPoint.px, outcome.spawnPoint.py, centerX, centerY) <= radiusSquared,
@@ -360,19 +409,18 @@ const fullSpawnStatGroups = computed(() => getSpawnOutcomeDisplayGroups(fullSpaw
 
 const inspectionBrushStyle = computed<CSSProperties>(() => {
   const canvas = canvasRef.value;
-  if (!canvas || !showHoverStats.value || !coordinateHud.value.visible) {
+  const cursor = activeInspectionCursor.value;
+  if (!canvas || !cursor) {
     return {};
   }
 
   const stage = getMapStage(canvas, { padding: 0, minSide: 280 });
   const scaledSide = stage.side * mapViewport.value.scale;
-  const centerX = stage.left + mapViewport.value.offsetX + (coordinateHud.value.mapX / 1024) * scaledSide;
-  const centerY = stage.top + mapViewport.value.offsetY + (coordinateHud.value.mapY / 1024) * scaledSide;
   const radius = (inspectionRadius.value / 1024) * scaledSide;
 
   return {
-    left: `${centerX}px`,
-    top: `${centerY}px`,
+    left: `${cursor.x}px`,
+    top: `${cursor.y}px`,
     width: `${radius * 2}px`,
     height: `${radius * 2}px`,
   };
@@ -380,7 +428,8 @@ const inspectionBrushStyle = computed<CSSProperties>(() => {
 
 const areaStatsHudStyle = computed<CSSProperties>(() => {
   const canvas = canvasRef.value;
-  if (!canvas || !showHoverStats.value || !coordinateHud.value.visible) {
+  const cursor = activeInspectionCursor.value;
+  if (!canvas || !cursor) {
     return {};
   }
 
@@ -388,10 +437,10 @@ const areaStatsHudStyle = computed<CSSProperties>(() => {
   const hud = areaStatsHudRef.value;
   const panelWidth = hud?.offsetWidth || areaStatsHudFallbackWidth;
   const panelHeight = hud?.offsetHeight || areaStatsHudFallbackHeight;
-  const rightCandidate = coordinateHud.value.x + areaStatsHudGap;
-  const leftCandidate = coordinateHud.value.x - panelWidth - areaStatsHudGap;
-  const belowCandidate = coordinateHud.value.y + areaStatsHudBelowOffset;
-  const aboveCandidate = coordinateHud.value.y - panelHeight - areaStatsHudGap;
+  const rightCandidate = cursor.x + areaStatsHudGap;
+  const leftCandidate = cursor.x - panelWidth - areaStatsHudGap;
+  const belowCandidate = cursor.y + areaStatsHudBelowOffset;
+  const aboveCandidate = cursor.y - panelHeight - areaStatsHudGap;
   const maxLeft = Math.max(areaStatsHudGap, rect.width - panelWidth - areaStatsHudGap);
   const maxTop = Math.max(areaStatsHudGap, rect.height - panelHeight - areaStatsHudGap);
   const left =
@@ -399,13 +448,13 @@ const areaStatsHudStyle = computed<CSSProperties>(() => {
       ? rightCandidate
       : leftCandidate >= areaStatsHudGap
         ? leftCandidate
-        : clamp(coordinateHud.value.x - panelWidth / 2, areaStatsHudGap, maxLeft);
+        : clamp(cursor.x - panelWidth / 2, areaStatsHudGap, maxLeft);
   const top =
     belowCandidate + panelHeight <= rect.height - areaStatsHudGap
       ? belowCandidate
       : aboveCandidate >= areaStatsHudGap
         ? aboveCandidate
-        : clamp(coordinateHud.value.y - panelHeight / 2, areaStatsHudGap, maxTop);
+        : clamp(cursor.y - panelHeight / 2, areaStatsHudGap, maxTop);
 
   return {
     left: `${left}px`,
@@ -545,7 +594,14 @@ watch(
   { immediate: true },
 );
 
-watch(selectedMap, loadSelectedMapImage, { immediate: true });
+watch(
+  selectedMap,
+  (mapId) => {
+    clearInspectionCursor();
+    loadSelectedMapImage(mapId);
+  },
+  { immediate: true },
+);
 
 watch([heatmapPoints, selectedEvent, heatmapSize, heatmapOpacity, heatmapThreshold], queueRender, { deep: true });
 
@@ -952,6 +1008,24 @@ function squaredDistance(x: number, y: number, centerX: number, centerY: number)
   return (x - centerX) ** 2 + (y - centerY) ** 2;
 }
 
+function getMapScreenPoint(mapX: number, mapY: number): { x: number; y: number } | undefined {
+  const canvas = canvasRef.value;
+  if (!canvas) {
+    return undefined;
+  }
+
+  const stage = getMapStage(canvas, { padding: 0, minSide: 280 });
+  const scaledSide = stage.side * mapViewport.value.scale;
+  const x = stage.left + mapViewport.value.offsetX + (mapX / 1024) * scaledSide;
+  const y = stage.top + mapViewport.value.offsetY + (mapY / 1024) * scaledSide;
+
+  if (x < stage.left || x > stage.left + stage.side || y < stage.top || y > stage.top + stage.side) {
+    return undefined;
+  }
+
+  return { x, y };
+}
+
 function average(values: number[]): number {
   if (!values.length) {
     return 0;
@@ -1051,6 +1125,18 @@ function handleHeatmapWheel(event: WheelEvent): void {
 }
 
 function handleHeatmapPointerDown(event: PointerEvent): void {
+  if (event.button === 0 && event.altKey) {
+    event.preventDefault();
+    updateCoordinateHud(event);
+    if (coordinateHud.value.visible) {
+      pinnedInspectionCursor.value = {
+        mapX: coordinateHud.value.mapX,
+        mapY: coordinateHud.value.mapY,
+      };
+    }
+    return;
+  }
+
   handleCanvasPointerDown(event);
   updateCoordinateHud(event);
 }
@@ -1068,6 +1154,10 @@ function handleHeatmapPointerEnd(event: PointerEvent): void {
 function handleHeatmapPointerCancel(event: PointerEvent): void {
   handleCanvasPointerEnd(event);
   hideCoordinateHud();
+}
+
+function clearInspectionCursor(): void {
+  pinnedInspectionCursor.value = undefined;
 }
 
 onMounted(async () => {
@@ -1109,8 +1199,9 @@ onBeforeUnmount(() => {
           @lostpointercapture="handleHeatmapPointerEnd"
         />
         <div
-          v-if="coordinateHud.visible && showHoverStats"
+          v-if="activeInspectionCursor"
           class="map-inspection-circle"
+          :class="{ 'is-pinned': activeInspectionCursor.isPinned }"
           :style="inspectionBrushStyle"
           aria-hidden="true"
         ></div>
@@ -1123,14 +1214,15 @@ onBeforeUnmount(() => {
           {{ coordinateHudLabel }}
         </div>
         <div
-          v-if="coordinateHud.visible && showHoverStats"
+          v-if="activeInspectionCursor"
           ref="areaStatsHudRef"
           class="map-area-stats-hud"
+          :class="{ 'is-pinned': activeInspectionCursor.isPinned }"
           :style="areaStatsHudStyle"
           aria-hidden="true"
         >
-          <div class="area-stats-title">Area · R {{ Math.round(inspectionRadius) }}</div>
-          <div class="area-stats-tip">Alt + wheel to resize</div>
+          <div class="area-stats-title">{{ inspectionCursorModeLabel }} Area · R {{ Math.round(inspectionRadius) }}</div>
+          <div class="area-stats-tip">Alt + wheel to resize · Alt + click to drop</div>
           <div class="area-stats-grid">
             <span>Events</span>
             <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
@@ -1181,10 +1273,11 @@ onBeforeUnmount(() => {
       <section class="control-block">
         <div class="block-header">
           <label class="field-label">{{ isSpawnHeatmapSelected ? 'First-Seen Outcomes' : 'Area Stats' }}</label>
-          <span class="selected-count">R {{ Math.round(inspectionRadius) }}</span>
+          <span class="selected-count">{{ inspectionCursorModeLabel }} · R {{ Math.round(inspectionRadius) }}</span>
+          <el-button v-if="pinnedInspectionCursor" size="small" @click="clearInspectionCursor">Clear</el-button>
         </div>
-        <div v-if="!showHoverStats" class="empty-state">Hover stats are switched off.</div>
-        <div v-else-if="!coordinateHud.visible" class="empty-state">Hover the map to inspect this area.</div>
+        <div v-if="!showHoverStats" class="empty-state">Stats cursor is switched off.</div>
+        <div v-else-if="!activeInspectionCursor" class="empty-state">{{ inspectionEmptyText }}</div>
         <template v-else-if="isSpawnHeatmapSelected">
           <p class="inspector-note">
             Observed lifetime uses each entity's first recorded position to first death signal, or last recorded telemetry
@@ -1643,14 +1736,14 @@ onBeforeUnmount(() => {
             </div>
             <div class="cursor-tool-toggle">
               <span class="field-label-with-help cursor-tool-label">
-                <span>Hover Stats</span>
+                <span>Stats Cursor</span>
                 <el-tooltip :content="hoverStatsHelpText" placement="top" :show-after="180">
-                  <el-icon class="field-help-icon" aria-label="Hover stats help">
+                  <el-icon class="field-help-icon" aria-label="Stats cursor help">
                     <InfoFilled />
                   </el-icon>
                 </el-tooltip>
               </span>
-              <el-switch v-model="showHoverStats" aria-label="Show hover stats" />
+              <el-switch v-model="showHoverStats" aria-label="Show stats cursor" />
             </div>
           </div>
         </section>

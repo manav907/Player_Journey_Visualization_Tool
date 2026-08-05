@@ -1171,6 +1171,13 @@ body {
   transform: translate(-50%, -50%);
 }
 
+.map-inspection-circle.is-pinned {
+  background: rgba(20, 184, 166, 0.1);
+  box-shadow:
+    0 0 0 1px rgba(20, 184, 166, 0.86),
+    0 0 18px rgba(20, 184, 166, 0.26);
+}
+
 .map-area-stats-hud {
   position: absolute;
   z-index: 2;
@@ -1188,6 +1195,10 @@ body {
   line-height: 1.15;
   pointer-events: none;
   user-select: none;
+}
+
+.map-area-stats-hud.is-pinned {
+  border-color: rgba(45, 212, 191, 0.45);
 }
 
 .area-stats-title {
