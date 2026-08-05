@@ -97,6 +97,13 @@ const heatmapSize = ref(28);
 const heatmapOpacity = ref(defaultHeatmapOpacity);
 const heatmapThreshold = ref(5);
 const inspectionRadius = ref(96);
+const showMapCoordinates = ref(true);
+const showHoverStats = ref(true);
+const heatmapSummaryHelpText =
+  'Full-map totals for the selected map and date range. Selected Points follows the active heatmap filter; the other totals include all supported event and travel samples.';
+const coordinateHelpText = 'Shows map-space X/Y coordinates beside the cursor while hovering over the map.';
+const hoverStatsHelpText =
+  'Shows the inspection circle and local area stats. Hold Alt and use the mouse wheel over the map to resize the area.';
 const heatmapSizeSliderValue = computed({
   get: () => clampFinite(heatmapSize.value, 8, 50),
   set: (value: number) => {
@@ -225,7 +232,7 @@ const inspectionPoints = computed<ReplayHeatmapPoint[]>(() => {
 const fullMapStats = computed(() => summarizeInspectionStats(inspectionPoints.value));
 
 const inspectionStats = computed(() => {
-  if (!coordinateHud.value.visible) {
+  if (!showHoverStats.value || !coordinateHud.value.visible) {
     return emptyInspectionStats();
   }
 
@@ -239,7 +246,7 @@ const inspectionStats = computed(() => {
 
 const inspectionBrushStyle = computed<CSSProperties>(() => {
   const canvas = canvasRef.value;
-  if (!canvas || !coordinateHud.value.visible) {
+  if (!canvas || !showHoverStats.value || !coordinateHud.value.visible) {
     return {};
   }
 
@@ -612,6 +619,23 @@ function formatPercent(value: number, total: number): string {
   return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
 }
 
+function formatAreaRatio(numerator: number, denominator: number): string {
+  if (numerator <= 0 && denominator <= 0) {
+    return '0:0';
+  }
+
+  if (denominator <= 0) {
+    return `${numerator}:0`;
+  }
+
+  if (numerator <= 0) {
+    return `0:${denominator}`;
+  }
+
+  const ratio = numerator / denominator;
+  return `${ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1)}:1`;
+}
+
 function isBotId(playerId: string): boolean {
   return /^\d+$/.test(playerId);
 }
@@ -707,13 +731,13 @@ onBeforeUnmount(() => {
           @lostpointercapture="handleHeatmapPointerEnd"
         />
         <div
-          v-if="coordinateHud.visible"
+          v-if="coordinateHud.visible && showHoverStats"
           class="map-inspection-circle"
           :style="inspectionBrushStyle"
           aria-hidden="true"
         ></div>
         <div
-          v-if="coordinateHud.visible"
+          v-if="coordinateHud.visible && showMapCoordinates"
           class="map-coordinate-hud"
           :style="coordinateHudStyle"
           aria-hidden="true"
@@ -721,7 +745,7 @@ onBeforeUnmount(() => {
           {{ coordinateHudLabel }}
         </div>
         <div
-          v-if="coordinateHud.visible"
+          v-if="coordinateHud.visible && showHoverStats"
           class="map-area-stats-hud"
           :style="coordinateHudStyle"
           aria-hidden="true"
@@ -739,6 +763,19 @@ onBeforeUnmount(() => {
             <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
             <span>Travel</span>
             <strong>{{ formatAreaStat(inspectionStats.travel, fullMapStats.travel) }}</strong>
+          </div>
+          <div class="area-stats-divider"></div>
+          <div class="area-stats-grid">
+            <span>Loot / Events</span>
+            <strong>{{ formatPercent(inspectionStats.loot, inspectionStats.events) }}</strong>
+            <span>Combat / Events</span>
+            <strong>{{ formatPercent(inspectionStats.combat, inspectionStats.events) }}</strong>
+            <span>Deaths / Combat</span>
+            <strong>{{ formatPercent(inspectionStats.deaths, inspectionStats.combat) }}</strong>
+            <span>Loot : Combat</span>
+            <strong>{{ formatAreaRatio(inspectionStats.loot, inspectionStats.combat) }}</strong>
+            <span>Player : Bot Path</span>
+            <strong>{{ formatAreaRatio(inspectionStats.playerTravel, inspectionStats.botTravel) }}</strong>
           </div>
         </div>
         <div
@@ -926,7 +963,14 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="control-block match-info-block">
-          <label class="field-label">Summary</label>
+          <label class="field-label field-label-with-help">
+            <span>Summary</span>
+            <el-tooltip :content="heatmapSummaryHelpText" placement="top" :show-after="180">
+              <el-icon class="field-help-icon" aria-label="Summary help">
+                <InfoFilled />
+              </el-icon>
+            </el-tooltip>
+          </label>
           <div class="match-info-grid">
             <div class="info-item">
               <span>Matches</span>
@@ -971,6 +1015,34 @@ onBeforeUnmount(() => {
             <div class="info-item">
               <span>Bot Travel</span>
               <strong>{{ fullMapStats.botTravel }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block cursor-tools-block">
+          <label class="field-label">Cursor Tools</label>
+          <div class="cursor-tool-toggle-list">
+            <div class="cursor-tool-toggle">
+              <span class="field-label-with-help cursor-tool-label">
+                <span>Coordinates</span>
+                <el-tooltip :content="coordinateHelpText" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon" aria-label="Coordinates help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
+              <el-switch v-model="showMapCoordinates" aria-label="Show map coordinates" />
+            </div>
+            <div class="cursor-tool-toggle">
+              <span class="field-label-with-help cursor-tool-label">
+                <span>Hover Stats</span>
+                <el-tooltip :content="hoverStatsHelpText" placement="top" :show-after="180">
+                  <el-icon class="field-help-icon" aria-label="Hover stats help">
+                    <InfoFilled />
+                  </el-icon>
+                </el-tooltip>
+              </span>
+              <el-switch v-model="showHoverStats" aria-label="Show hover stats" />
             </div>
           </div>
         </section>

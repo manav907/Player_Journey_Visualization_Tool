@@ -668,6 +668,35 @@ body {
   flex: 0 0 auto;
 }
 
+.cursor-tool-toggle-list {
+  display: grid;
+  gap: 8px;
+}
+
+.cursor-tool-toggle {
+  display: flex;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e3e7ee;
+  border-radius: 8px;
+}
+
+.cursor-tool-label {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cursor-tool-toggle .el-switch {
+  flex: 0 0 auto;
+}
+
 .event-types-label {
   margin-bottom: 10px;
 }
@@ -1072,7 +1101,8 @@ body {
 .map-area-stats-hud {
   position: absolute;
   z-index: 2;
-  min-width: 156px;
+  box-sizing: border-box;
+  width: 190px;
   padding: 8px 10px;
   color: #f8fafc;
   background: rgba(15, 23, 42, 0.88);
@@ -1104,6 +1134,12 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 10px;
+}
+
+.area-stats-divider {
+  height: 1px;
+  margin: 8px 0;
+  background: rgba(148, 163, 184, 0.28);
 }
 
 .area-stats-grid span {
