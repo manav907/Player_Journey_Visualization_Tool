@@ -1197,6 +1197,10 @@ body {
   user-select: none;
 }
 
+.map-area-stats-hud.is-spawn {
+  width: 244px;
+}
+
 .map-area-stats-hud.is-pinned {
   border-color: rgba(45, 212, 191, 0.45);
 }
@@ -1205,6 +1209,11 @@ body {
   margin-bottom: 3px;
   color: #cbd5e1;
   font-weight: 800;
+}
+
+.area-stats-title-secondary {
+  margin-bottom: 7px;
+  color: #e2e8f0;
 }
 
 .area-stats-tip {

@@ -77,6 +77,8 @@ interface SpawnOutcomeGroupStats {
   count: number;
   matches: number;
   deathSignalEntities: number;
+  totalLoot: number;
+  totalCombat: number;
   avgObservedMs: number;
   avgKills: number;
   avgLoot: number;
@@ -169,6 +171,8 @@ const areaStatsHudGap = 12;
 const areaStatsHudBelowOffset = 34;
 const areaStatsHudFallbackWidth = 190;
 const areaStatsHudFallbackHeight = 230;
+const areaStatsHudSpawnFallbackWidth = 244;
+const areaStatsHudSpawnFallbackHeight = 332;
 const heatmapSizeSliderValue = computed({
   get: () => clampFinite(heatmapSize.value, 8, 50),
   set: (value: number) => {
@@ -452,8 +456,10 @@ const areaStatsHudStyle = computed<CSSProperties>(() => {
 
   const rect = canvas.getBoundingClientRect();
   const hud = areaStatsHudRef.value;
-  const panelWidth = hud?.offsetWidth || areaStatsHudFallbackWidth;
-  const panelHeight = hud?.offsetHeight || areaStatsHudFallbackHeight;
+  const fallbackWidth = isSpawnHeatmapSelected.value ? areaStatsHudSpawnFallbackWidth : areaStatsHudFallbackWidth;
+  const fallbackHeight = isSpawnHeatmapSelected.value ? areaStatsHudSpawnFallbackHeight : areaStatsHudFallbackHeight;
+  const panelWidth = hud?.offsetWidth || fallbackWidth;
+  const panelHeight = hud?.offsetHeight || fallbackHeight;
   const rightCandidate = cursor.x + areaStatsHudGap;
   const leftCandidate = cursor.x - panelWidth - areaStatsHudGap;
   const belowCandidate = cursor.y + areaStatsHudBelowOffset;
@@ -977,6 +983,8 @@ function summarizeSpawnOutcomeGroup(outcomes: SpawnEntityOutcome[]): SpawnOutcom
     count: outcomes.length,
     matches: matches.size,
     deathSignalEntities: outcomes.filter((outcome) => outcome.hasDeathSignal).length,
+    totalLoot: outcomes.reduce((sum, outcome) => sum + outcome.loot, 0),
+    totalCombat: outcomes.reduce((sum, outcome) => sum + outcome.combat, 0),
     avgObservedMs: average(outcomes.map((outcome) => outcome.observedMs)),
     avgKills: average(outcomes.map((outcome) => outcome.kills)),
     avgLoot: average(outcomes.map((outcome) => outcome.loot)),
@@ -990,6 +998,8 @@ function emptySpawnOutcomeGroupStats(): SpawnOutcomeGroupStats {
     count: 0,
     matches: 0,
     deathSignalEntities: 0,
+    totalLoot: 0,
+    totalCombat: 0,
     avgObservedMs: 0,
     avgKills: 0,
     avgLoot: 0,
@@ -1083,6 +1093,14 @@ function formatAreaRatio(numerator: number, denominator: number): string {
 
 function formatAverageCount(value: number): string {
   return Number.isFinite(value) ? value.toFixed(1) : '0.0';
+}
+
+function formatWholeCount(value: number): string {
+  return Number.isFinite(value) ? `${Math.round(value)}` : '0';
+}
+
+function formatSpawnProgressStat(total: number, averagePerEntity: number): string {
+  return `${formatWholeCount(total)} total · ${formatAverageCount(averagePerEntity)}/entity`;
 }
 
 function formatDuration(value: number): string {
@@ -1272,7 +1290,7 @@ onBeforeUnmount(() => {
           v-if="activeInspectionCursor"
           ref="areaStatsHudRef"
           class="map-area-stats-hud"
-          :class="{ 'is-pinned': activeInspectionCursor.isPinned }"
+          :class="{ 'is-pinned': activeInspectionCursor.isPinned, 'is-spawn': isSpawnHeatmapSelected }"
           :style="areaStatsHudStyle"
           aria-hidden="true"
         >
@@ -1303,6 +1321,18 @@ onBeforeUnmount(() => {
             <span>Player : Bot Path</span>
             <strong>{{ formatAreaRatio(inspectionStats.playerTravel, inspectionStats.botTravel) }}</strong>
           </div>
+          <template v-if="isSpawnHeatmapSelected">
+            <div class="area-stats-divider"></div>
+            <div class="area-stats-title area-stats-title-secondary">Spawn -&gt; All Progress</div>
+            <div class="area-stats-grid">
+              <template v-for="group in areaSpawnStatGroups" :key="`spawn-progress-${group.key}`">
+                <span>{{ group.label }} Loot</span>
+                <strong>{{ formatSpawnProgressStat(group.stats.totalLoot, group.stats.avgLoot) }}</strong>
+                <span>{{ group.label }} Combat</span>
+                <strong>{{ formatSpawnProgressStat(group.stats.totalCombat, group.stats.avgCombat) }}</strong>
+              </template>
+            </div>
+          </template>
         </div>
         <div
           v-if="zoomHud.visible"
@@ -1347,6 +1377,48 @@ onBeforeUnmount(() => {
               <span>All Entities</span>
               <strong>{{ areaSpawnStats.entities.count }}</strong>
             </div>
+            <div class="info-item">
+              <span>Events</span>
+              <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Combat</span>
+              <strong>{{ formatAreaStat(inspectionStats.combat, fullMapStats.combat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Death Signals</span>
+              <strong>{{ formatAreaStat(inspectionStats.deaths, fullMapStats.deaths) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Loot</span>
+              <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Travel</span>
+              <strong>{{ formatAreaStat(inspectionStats.travel, fullMapStats.travel) }}</strong>
+            </div>
+          </div>
+          <div class="inspector-stat-grid inspector-stat-grid-compact">
+            <div class="info-item">
+              <span>Loot / Events</span>
+              <strong>{{ formatPercent(inspectionStats.loot, inspectionStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Combat / Events</span>
+              <strong>{{ formatPercent(inspectionStats.combat, inspectionStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Death Signals / Combat</span>
+              <strong>{{ formatPercent(inspectionStats.deaths, inspectionStats.combat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Loot : Combat</span>
+              <strong>{{ formatAreaRatio(inspectionStats.loot, inspectionStats.combat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Player : Bot Path</span>
+              <strong>{{ formatAreaRatio(inspectionStats.playerTravel, inspectionStats.botTravel) }}</strong>
+            </div>
           </div>
           <div class="spawn-split-list">
             <section v-for="group in areaSpawnStatGroups" :key="group.key" class="spawn-stat-group">
@@ -1372,11 +1444,19 @@ onBeforeUnmount(() => {
                   <strong>{{ formatAverageCount(group.stats.avgKills) }}</strong>
                 </div>
                 <div class="info-item">
-                  <span>Avg Loot</span>
+                  <span>Spawn -&gt; All Loot (Total)</span>
+                  <strong>{{ formatWholeCount(group.stats.totalLoot) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Spawn -&gt; All Loot / Entity</span>
                   <strong>{{ formatAverageCount(group.stats.avgLoot) }}</strong>
                 </div>
                 <div class="info-item">
-                  <span>Avg Combat</span>
+                  <span>Spawn -&gt; All Combat (Total)</span>
+                  <strong>{{ formatWholeCount(group.stats.totalCombat) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Spawn -&gt; All Combat / Entity</span>
                   <strong>{{ formatAverageCount(group.stats.avgCombat) }}</strong>
                 </div>
               </div>
@@ -1384,7 +1464,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-else>
-          <div class="inspector-stat-grid">
+          <div class="inspector-stat-grid inspector-stat-grid-compact">
             <div class="info-item">
               <span>Selected Points</span>
               <strong>{{ selectedAreaPointCount }}</strong>
@@ -1398,6 +1478,10 @@ onBeforeUnmount(() => {
               <strong>{{ formatAreaStat(inspectionStats.combat, fullMapStats.combat) }}</strong>
             </div>
             <div class="info-item">
+              <span>Death Signals</span>
+              <strong>{{ formatAreaStat(inspectionStats.deaths, fullMapStats.deaths) }}</strong>
+            </div>
+            <div class="info-item">
               <span>Loot</span>
               <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
             </div>
@@ -1405,9 +1489,27 @@ onBeforeUnmount(() => {
               <span>Travel</span>
               <strong>{{ formatAreaStat(inspectionStats.travel, fullMapStats.travel) }}</strong>
             </div>
+          </div>
+          <div class="inspector-stat-grid">
+            <div class="info-item">
+              <span>Loot / Events</span>
+              <strong>{{ formatPercent(inspectionStats.loot, inspectionStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Combat / Events</span>
+              <strong>{{ formatPercent(inspectionStats.combat, inspectionStats.events) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Death Signals / Combat</span>
+              <strong>{{ formatPercent(inspectionStats.deaths, inspectionStats.combat) }}</strong>
+            </div>
             <div class="info-item">
               <span>Loot : Combat</span>
               <strong>{{ formatAreaRatio(inspectionStats.loot, inspectionStats.combat) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Player : Bot Path</span>
+              <strong>{{ formatAreaRatio(inspectionStats.playerTravel, inspectionStats.botTravel) }}</strong>
             </div>
           </div>
         </template>
@@ -1442,11 +1544,19 @@ onBeforeUnmount(() => {
                 <strong>{{ formatAverageCount(group.stats.avgKills) }}</strong>
               </div>
               <div class="info-item">
-                <span>Avg Loot</span>
+                  <span>Spawn -&gt; All Loot (Total)</span>
+                  <strong>{{ formatWholeCount(group.stats.totalLoot) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Spawn -&gt; All Loot / Entity</span>
                 <strong>{{ formatAverageCount(group.stats.avgLoot) }}</strong>
               </div>
               <div class="info-item">
-                <span>Avg Combat</span>
+                  <span>Spawn -&gt; All Combat (Total)</span>
+                  <strong>{{ formatWholeCount(group.stats.totalCombat) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Spawn -&gt; All Combat / Entity</span>
                 <strong>{{ formatAverageCount(group.stats.avgCombat) }}</strong>
               </div>
             </div>
