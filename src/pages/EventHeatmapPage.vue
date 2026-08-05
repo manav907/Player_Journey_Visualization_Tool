@@ -35,6 +35,7 @@ import {
   type ReplayHeatmapPointEventName,
 } from '../lib/replayHeatmap';
 import { useHeatmapEventQuickToggle } from '../lib/useHeatmapEventQuickToggle';
+import { useMapCoordinateHud } from '../lib/useMapCoordinateHud';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -126,6 +127,18 @@ const {
   canvasRef,
   onChange: renderCanvas,
   onZoom: showZoomHud,
+  padding: 0,
+  minSide: 280,
+});
+const {
+  coordinateHud,
+  coordinateHudLabel,
+  coordinateHudStyle,
+  updateCoordinateHud,
+  hideCoordinateHud,
+} = useMapCoordinateHud({
+  canvasRef,
+  viewport: mapViewport,
   padding: 0,
   minSide: 280,
 });
@@ -486,6 +499,26 @@ function clampFinite(value: number, min: number, max: number): number {
   return clamp(Number.isFinite(value) ? value : min, min, max);
 }
 
+function handleHeatmapPointerDown(event: PointerEvent): void {
+  handleCanvasPointerDown(event);
+  updateCoordinateHud(event);
+}
+
+function handleHeatmapPointerMove(event: PointerEvent): void {
+  handleCanvasPointerMove(event);
+  updateCoordinateHud(event);
+}
+
+function handleHeatmapPointerEnd(event: PointerEvent): void {
+  handleCanvasPointerEnd(event);
+  updateCoordinateHud(event);
+}
+
+function handleHeatmapPointerCancel(event: PointerEvent): void {
+  handleCanvasPointerEnd(event);
+  hideCoordinateHud();
+}
+
 onMounted(async () => {
   isPageMounted = true;
   await loadDataset();
@@ -516,12 +549,22 @@ onBeforeUnmount(() => {
           class="heatmap-canvas"
           :class="{ 'is-panning': isPanning }"
           @wheel.prevent="handleCanvasWheel"
-          @pointerdown="handleCanvasPointerDown"
-          @pointermove="handleCanvasPointerMove"
-          @pointerup="handleCanvasPointerEnd"
-          @pointercancel="handleCanvasPointerEnd"
-          @lostpointercapture="handleCanvasPointerEnd"
+          @pointerenter="updateCoordinateHud"
+          @pointerdown="handleHeatmapPointerDown"
+          @pointermove="handleHeatmapPointerMove"
+          @pointerup="handleHeatmapPointerEnd"
+          @pointercancel="handleHeatmapPointerCancel"
+          @pointerleave="hideCoordinateHud"
+          @lostpointercapture="handleHeatmapPointerEnd"
         />
+        <div
+          v-if="coordinateHud.visible"
+          class="map-coordinate-hud"
+          :style="coordinateHudStyle"
+          aria-hidden="true"
+        >
+          {{ coordinateHudLabel }}
+        </div>
         <div
           v-if="zoomHud.visible"
           :key="zoomHud.key"

@@ -56,6 +56,7 @@ import {
 } from '../lib/replayRenderer';
 import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useHeatmapEventQuickToggle } from '../lib/useHeatmapEventQuickToggle';
+import { useMapCoordinateHud } from '../lib/useMapCoordinateHud';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -169,6 +170,18 @@ const {
   canvasRef,
   onChange: renderCanvas,
   onZoom: showZoomHud,
+  padding: 18,
+  minSide: 280,
+});
+const {
+  coordinateHud,
+  coordinateHudLabel,
+  coordinateHudStyle,
+  updateCoordinateHud,
+  hideCoordinateHud,
+} = useMapCoordinateHud({
+  canvasRef,
+  viewport: mapViewport,
   padding: 18,
   minSide: 280,
 });
@@ -738,17 +751,20 @@ function handleReplayPointerDown(event: PointerEvent): void {
     didDragPointer = false;
     setHoveredReplayTarget(undefined);
     handleCanvasPointerDown(event);
+    updateCoordinateHud(event);
     return;
   }
 
   pointerStartPoint = getCanvasPoint(event);
   didDragPointer = false;
   handleCanvasPointerDown(event);
+  updateCoordinateHud(event);
 }
 
 function handleReplayPointerMove(event: PointerEvent): void {
   if (viewMode.value === 'heatmap') {
     handleCanvasPointerMove(event);
+    updateCoordinateHud(event);
     setHoveredReplayTarget(undefined);
     return;
   }
@@ -759,6 +775,7 @@ function handleReplayPointerMove(event: PointerEvent): void {
   }
 
   handleCanvasPointerMove(event);
+  updateCoordinateHud(event);
 
   if (didDragPointer) {
     setHoveredReplayTarget(undefined);
@@ -773,6 +790,7 @@ function handleReplayPointerMove(event: PointerEvent): void {
 function handleReplayPointerEnd(event: PointerEvent): void {
   if (viewMode.value === 'heatmap') {
     handleCanvasPointerEnd(event);
+    updateCoordinateHud(event);
     pointerStartPoint = undefined;
     didDragPointer = false;
     return;
@@ -785,6 +803,7 @@ function handleReplayPointerEnd(event: PointerEvent): void {
       : undefined;
 
   handleCanvasPointerEnd(event);
+  updateCoordinateHud(event);
   pointerStartPoint = undefined;
   didDragPointer = false;
 
@@ -801,12 +820,14 @@ function handleReplayPointerEnd(event: PointerEvent): void {
 
 function handleReplayPointerCancel(event: PointerEvent): void {
   handleCanvasPointerEnd(event);
+  hideCoordinateHud();
   pointerStartPoint = undefined;
   didDragPointer = false;
   setHoveredReplayTarget(undefined);
 }
 
 function clearHoverTarget(): void {
+  hideCoordinateHud();
   if (!isPanning.value || viewMode.value === 'heatmap') {
     setHoveredReplayTarget(undefined);
   }
@@ -1042,6 +1063,7 @@ onBeforeUnmount(() => {
             class="replay-canvas"
             :class="{ 'is-panning': isPanning, 'has-event-hover': isEventTargetHovered }"
             @wheel.prevent="handleCanvasWheel"
+            @pointerenter="updateCoordinateHud"
             @pointerdown="handleReplayPointerDown"
             @pointermove="handleReplayPointerMove"
             @pointerup="handleReplayPointerEnd"
@@ -1049,6 +1071,14 @@ onBeforeUnmount(() => {
             @pointerleave="clearHoverTarget"
             @lostpointercapture="handleCanvasPointerEnd"
           />
+          <div
+            v-if="coordinateHud.visible"
+            class="map-coordinate-hud"
+            :style="coordinateHudStyle"
+            aria-hidden="true"
+          >
+            {{ coordinateHudLabel }}
+          </div>
           <div
             v-if="zoomHud.visible"
             :key="zoomHud.key"
