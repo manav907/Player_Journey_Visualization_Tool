@@ -15,6 +15,7 @@ import { createReferencedFilesColumn, createViewActionColumn } from '../lib/brow
 import { getReferencedFilesInfo } from '../lib/referencedFiles';
 import { useBrowserTableController } from '../lib/useBrowserTableController';
 import { useReplayDataset } from '../lib/useReplayDataset';
+import { formatReplayClock } from '../lib/replayPlayback';
 import type { MapId, PlayerType } from '../types/replay';
 
 type MatchPlayerTypeFilter = PlayerType | 'all';
@@ -124,12 +125,7 @@ function summarizeMatch(match: { events: Array<{ event: string; t: number }> }):
 }
 
 function formatTime(value: number): string {
-  const totalSeconds = Math.floor(value / 1000);
-  const minutes = Math.floor(totalSeconds / 60)
-    .toString()
-    .padStart(2, '0');
-  const seconds = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${minutes}:${seconds}`;
+  return formatReplayClock(value);
 }
 
 const matchRows = computed<MatchTableRow[]>(() =>
@@ -228,10 +224,10 @@ const columns = [
     },
   }),
   columnHelper.accessor('deaths', {
-    header: 'Deaths',
+    header: 'Death Signals',
     cell: (info) => info.getValue(),
     meta: {
-      width: '92px',
+      width: '132px',
       align: 'right',
     },
   }),
@@ -244,10 +240,10 @@ const columns = [
     },
   }),
   columnHelper.accessor('botDeaths', {
-    header: 'Bot Deaths',
+    header: 'Bot Death Signals',
     cell: (info) => info.getValue(),
     meta: {
-      width: '116px',
+      width: '154px',
       align: 'right',
     },
   }),
@@ -284,10 +280,10 @@ const columns = [
     },
   }),
   columnHelper.accessor('observedMs', {
-    header: 'Observed',
+    header: 'Replay Span',
     cell: ({ getValue }) => formatTime(getValue()),
     meta: {
-      width: '112px',
+      width: '122px',
       align: 'right',
       monospace: true,
     },

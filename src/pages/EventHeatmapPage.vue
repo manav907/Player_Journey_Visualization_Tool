@@ -1020,7 +1020,7 @@ onBeforeUnmount(() => {
             <strong>{{ formatAreaStat(inspectionStats.events, fullMapStats.events) }}</strong>
             <span>Combat</span>
             <strong>{{ formatAreaStat(inspectionStats.combat, fullMapStats.combat) }}</strong>
-            <span>Deaths</span>
+            <span>Death Signals</span>
             <strong>{{ formatAreaStat(inspectionStats.deaths, fullMapStats.deaths) }}</strong>
             <span>Loot</span>
             <strong>{{ formatAreaStat(inspectionStats.loot, fullMapStats.loot) }}</strong>
@@ -1033,7 +1033,7 @@ onBeforeUnmount(() => {
             <strong>{{ formatPercent(inspectionStats.loot, inspectionStats.events) }}</strong>
             <span>Combat / Events</span>
             <strong>{{ formatPercent(inspectionStats.combat, inspectionStats.events) }}</strong>
-            <span>Deaths / Combat</span>
+            <span>Death Signals / Combat</span>
             <strong>{{ formatPercent(inspectionStats.deaths, inspectionStats.combat) }}</strong>
             <span>Loot : Combat</span>
             <strong>{{ formatAreaRatio(inspectionStats.loot, inspectionStats.combat) }}</strong>
@@ -1064,19 +1064,19 @@ onBeforeUnmount(() => {
 
       <section class="control-block">
         <div class="block-header">
-          <label class="field-label">{{ isSpawnHeatmapSelected ? 'Spawn Outcomes' : 'Area Stats' }}</label>
+          <label class="field-label">{{ isSpawnHeatmapSelected ? 'First-Seen Outcomes' : 'Area Stats' }}</label>
           <span class="selected-count">R {{ Math.round(inspectionRadius) }}</span>
         </div>
         <div v-if="!showHoverStats" class="empty-state">Hover stats are switched off.</div>
         <div v-else-if="!coordinateHud.visible" class="empty-state">Hover the map to inspect this area.</div>
         <template v-else-if="isSpawnHeatmapSelected">
           <p class="inspector-note">
-            Survival uses first observed spawn position to first death signal, or last observed telemetry when no death
-            signal exists.
+            Observed lifetime uses each entity's first recorded position to first death signal, or last recorded telemetry
+            when no death signal exists.
           </p>
           <div class="inspector-stat-grid inspector-stat-grid-compact">
             <div class="info-item">
-              <span>Selected Spawn Points</span>
+              <span>Selected First-Seen Points</span>
               <strong>{{ selectedAreaPointCount }}</strong>
             </div>
             <div class="info-item">
@@ -1096,7 +1096,7 @@ onBeforeUnmount(() => {
                   <strong>{{ group.stats.matches }}</strong>
                 </div>
                 <div class="info-item">
-                  <span>Avg Survival</span>
+                  <span>Avg Observed Lifetime</span>
                   <strong>{{ formatDuration(group.stats.avgObservedMs) }}</strong>
                 </div>
                 <div class="info-item">
@@ -1151,7 +1151,7 @@ onBeforeUnmount(() => {
 
       <section v-if="isSpawnHeatmapSelected" class="control-block">
         <div class="block-header">
-          <label class="field-label">Full-Map Spawn Baseline</label>
+          <label class="field-label">Full-Map First-Seen Baseline</label>
           <span class="selected-count">{{ fullSpawnStats.entities.count }} entities</span>
         </div>
         <div class="spawn-split-list">
@@ -1166,7 +1166,7 @@ onBeforeUnmount(() => {
                 <strong>{{ group.stats.matches }}</strong>
               </div>
               <div class="info-item">
-                <span>Avg Survival</span>
+                <span>Avg Observed Lifetime</span>
                 <strong>{{ formatDuration(group.stats.avgObservedMs) }}</strong>
               </div>
               <div class="info-item">

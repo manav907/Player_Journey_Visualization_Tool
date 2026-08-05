@@ -18,6 +18,8 @@ EVENT_COLORS = ["#0f766e", "#2563eb", "#be185d", "#d97706", "#64748b", "#7c3aed"
 PLAYBACK_MS_PER_EVENT = 500
 MIN_PLAYBACK_DURATION_MS = 30_000
 MAX_PLAYBACK_DURATION_MS = 180_000
+ASSUMED_FULL_MATCH_DURATION_MS = 20 * 60 * 1000
+ASSUMED_EXTRACTION_COUNTDOWN_MS = 10 * 1000
 
 
 def parse_args() -> argparse.Namespace:
@@ -185,11 +187,18 @@ def build_matches(match_rows: dict[str, list[dict[str, Any]]]) -> list[dict[str,
                 "durationMs": playback_duration,
                 "playback": {
                     "mode": "normalized-sequence",
+                    "timeBasis": "normalized-event-order",
+                    "coverage": "partial-unknown",
                     "rawDurationMs": raw_duration,
+                    "rawTsSpanMs": raw_duration,
                     "durationMs": playback_duration,
+                    "presentationDurationMs": playback_duration,
+                    "replayDurationMs": playback_duration,
+                    "assumedFullMatchDurationMs": ASSUMED_FULL_MATCH_DURATION_MS,
+                    "assumedExtractionCountdownMs": ASSUMED_EXTRACTION_COUNTDOWN_MS,
                     "eventCount": len(events),
                     "msPerEvent": PLAYBACK_MS_PER_EVENT,
-                    "note": "Playback uses timestamp-sorted event order, then normalizes spacing so compressed raw timestamps do not control replay duration.",
+                    "note": "Playback shows a normalized observed telemetry segment. Raw timestamps are kept for ordering/reference and do not prove full match duration.",
                 },
                 "bounds": MAP_CONFIGS[map_id],
                 "players": players,

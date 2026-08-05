@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   ArrowLeft,
   CaretBottom,
+  CaretLeft,
+  CaretRight,
   CaretTop,
   InfoFilled,
   RefreshLeft,
@@ -60,6 +62,17 @@ import { useMapCoordinateHud } from '../lib/useMapCoordinateHud';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
+import {
+  formatPreciseReplayDuration,
+  formatReplayClock,
+  getAssumedExtractionCountdownMs,
+  getAssumedFullMatchDurationMs,
+  getReplayCoverageLabel,
+  getReplayEventOrdinal,
+  getReplayPresentationDurationMs,
+  getReplayRawTimestampSpanMs,
+  getReplayTimeBasisLabel,
+} from '../lib/replayPlayback';
 import type { MapId, ReplayEvent, ReplayEventName, ReplayMatch, ReplayPlayer } from '../types/replay';
 
 const mapSources: Record<MapId, string> = {
@@ -211,10 +224,14 @@ const referencedFiles = computed(() => {
 
   return match.date ? [match.date] : [];
 });
-const rawDurationMs = computed(() => currentMatch.value?.playback?.rawDurationMs ?? currentMatch.value?.durationMs ?? 0);
-const playbackModeLabel = computed(() =>
-  currentMatch.value?.playback?.mode === 'normalized-sequence' ? 'Normalized' : 'Raw timestamp',
+const presentationDurationMs = computed(() =>
+  currentMatch.value ? getReplayPresentationDurationMs(currentMatch.value) : 0,
 );
+const rawDurationMs = computed(() => (currentMatch.value ? getReplayRawTimestampSpanMs(currentMatch.value) : 0));
+const assumedMatchDurationMs = computed(() => getAssumedFullMatchDurationMs(currentMatch.value));
+const assumedExtractionMs = computed(() => getAssumedExtractionCountdownMs(currentMatch.value));
+const replayTimeBasisLabel = computed(() => getReplayTimeBasisLabel(currentMatch.value));
+const replayCoverageLabel = computed(() => getReplayCoverageLabel(currentMatch.value));
 
 const visiblePlayers = computed(() => {
   const match = currentMatch.value;
@@ -251,6 +268,7 @@ const isEventTargetHovered = computed(() => {
 interface EventFeedEntry {
   id: string;
   event: ReplayEvent;
+  eventOrdinal: number;
   iconEventName: ReplayIconEventName;
   title: string;
   detail: string;
@@ -315,6 +333,7 @@ const eventFeed = computed<EventFeedEntry[]>(() => {
       return {
         id: getEventFeedEntryId(event, index),
         event,
+        eventOrdinal: getReplayEventOrdinal(event, index),
         iconEventName,
         title: getReplayEventFeedTitle(iconEventName, actorLabel, actorType),
         detail: getReplayEventFeedDetail(iconEventName, actorLabel, actorType),
@@ -341,6 +360,20 @@ const currentEventFeedEntryId = computed(() => {
 
   return currentEntryId;
 });
+const previousEventFeedEntry = computed(() => {
+  const entries = eventFeed.value;
+  let previousEntry: EventFeedEntry | undefined;
+
+  for (const entry of entries) {
+    if (entry.event.t >= currentTime.value) {
+      break;
+    }
+    previousEntry = entry;
+  }
+
+  return previousEntry;
+});
+const nextEventFeedEntry = computed(() => eventFeed.value.find((entry) => entry.event.t > currentTime.value));
 
 const activePlayers = computed(() => selectedPlayerSet.value.size);
 const allVisiblePlayersSelected = computed(
@@ -382,7 +415,7 @@ const entityRows = computed<EntityRow[]>(() =>
         liveStats,
         finalStats,
         status: state?.status ?? 'not-yet-seen',
-        statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen'),
+        statusLabel: getReplayEntityStatusLabel(state?.status ?? 'not-yet-seen', player.type),
         deathIconEventName: state?.deathEvent?.event ? asReplayIconEventName(state.deathEvent.event) : undefined,
       };
     })
@@ -492,7 +525,7 @@ function renderCanvas(): void {
 
 function togglePlayback(): void {
   const match = currentMatch.value;
-  if (!match || match.durationMs <= 0 || viewMode.value === 'heatmap') {
+  if (!match || getReplayPresentationDurationMs(match) <= 0 || viewMode.value === 'heatmap') {
     return;
   }
 
@@ -552,28 +585,11 @@ function getScoreboardSortState(columnId: ScoreboardSortColumn): ScoreSortDirect
 }
 
 function formatTime(value: number): string {
-  const totalSeconds = Math.floor(value / 1000);
-  const minutes = Math.floor(totalSeconds / 60)
-    .toString()
-    .padStart(2, '0');
-  const seconds = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${minutes}:${seconds}`;
+  return formatReplayClock(value);
 }
 
 function formatPreciseDuration(value: number): string {
-  if (value < 1000) {
-    return `${Math.round(value)} ms`;
-  }
-
-  if (value < 10_000 && value % 1000 !== 0) {
-    const seconds = Math.floor(value / 1000);
-    const milliseconds = Math.round(value % 1000)
-      .toString()
-      .padStart(3, '0');
-    return `${seconds}.${milliseconds} s`;
-  }
-
-  return formatTime(value);
+  return formatPreciseReplayDuration(value);
 }
 
 function getEntityStats(match: ReplayMatch, maxTime = Number.POSITIVE_INFINITY): Record<string, ReplayEntityStats> {
@@ -653,8 +669,22 @@ function seekToEvent(event: ReplayEvent): void {
   }
 
   stopPlayback();
-  currentTime.value = Math.min(match.durationMs, Math.max(0, event.t));
+  currentTime.value = Math.min(getReplayPresentationDurationMs(match), Math.max(0, event.t));
   queueRender();
+}
+
+function seekToPreviousEvent(): void {
+  const entry = previousEventFeedEntry.value;
+  if (entry) {
+    seekToEvent(entry.event);
+  }
+}
+
+function seekToNextEvent(): void {
+  const entry = nextEventFeedEntry.value;
+  if (entry) {
+    seekToEvent(entry.event);
+  }
 }
 
 function getEventFeedEntryId(event: ReplayEvent, index: number): string {
@@ -981,12 +1011,13 @@ watch(
 
 function startPlayback(): void {
   const match = currentMatch.value;
-  if (!match || match.durationMs <= 0) {
+  const durationMs = match ? getReplayPresentationDurationMs(match) : 0;
+  if (!match || durationMs <= 0) {
     return;
   }
 
   cancelAnimationFrame(animationFrame);
-  if (currentTime.value >= match.durationMs) {
+  if (currentTime.value >= durationMs) {
     currentTime.value = 0;
   }
 
@@ -1009,13 +1040,14 @@ function tick(timestamp: number): void {
     return;
   }
 
+  const durationMs = getReplayPresentationDurationMs(match);
   const elapsed = Math.max(0, timestamp - lastTick) * Number(playbackSpeed.value || 1);
   lastTick = timestamp;
-  const nextTime = Math.min(match.durationMs, currentTime.value + elapsed);
+  const nextTime = Math.min(durationMs, currentTime.value + elapsed);
   currentTime.value = nextTime;
   renderCanvas();
 
-  if (nextTime >= match.durationMs) {
+  if (nextTime >= durationMs) {
     stopPlayback();
     return;
   }
@@ -1094,24 +1126,39 @@ onBeforeUnmount(() => {
 
       <aside class="replay-panel time-panel">
         <section class="control-block timeline-control-block">
-          <label class="field-label">Timeline</label>
+          <label class="field-label">Replay Timeline</label>
           <div class="timeline side-timeline">
             <div class="transport">
               <el-button
                 circle
                 size="large"
-                :disabled="currentMatch.durationMs <= 0 || viewMode === 'heatmap'"
+                :disabled="presentationDurationMs <= 0 || viewMode === 'heatmap'"
                 :icon="isPlaying ? VideoPause : VideoPlay"
                 @click="togglePlayback"
+              />
+              <el-button
+                circle
+                :disabled="!previousEventFeedEntry || viewMode === 'heatmap'"
+                :icon="CaretLeft"
+                title="Previous visible event"
+                @click="seekToPreviousEvent"
+              />
+              <el-button
+                circle
+                :disabled="!nextEventFeedEntry || viewMode === 'heatmap'"
+                :icon="CaretRight"
+                title="Next visible event"
+                @click="seekToNextEvent"
               />
               <el-button circle :icon="RefreshLeft" @click="resetPlayback" />
               <el-segmented v-model="playbackSpeed" :options="[0.5, 1, 2, 4, 8, 16]" class="playback-speed-control" />
             </div>
-            <span class="timeline-clock">{{ formatTime(currentTime) }} / {{ formatTime(currentMatch.durationMs) }}</span>
+            <span class="timeline-clock">Replay {{ formatTime(currentTime) }} / {{ formatTime(presentationDurationMs) }}</span>
+            <span class="timeline-context">{{ replayCoverageLabel }} observed segment | {{ replayTimeBasisLabel }}</span>
             <el-slider
               v-model="currentTime"
               :min="0"
-              :max="currentMatch.durationMs"
+              :max="presentationDurationMs"
               :step="100"
               :format-tooltip="formatTime"
               class="timeline-slider"
@@ -1144,7 +1191,10 @@ onBeforeUnmount(() => {
                 :ref="(element) => setEventFeedRowElement(entry.id, element)"
                 @click="seekToEvent(entry.event)"
               >
-                <span class="event-time">{{ formatTime(entry.event.t) }}</span>
+                <span class="event-time">
+                  <span>{{ formatTime(entry.event.t) }}</span>
+                  <small>Event {{ entry.eventOrdinal }}/{{ currentMatch.events.length }}</small>
+                </span>
                 <ReplayIcon :event-name="entry.iconEventName" />
                 <span class="event-copy">
                   <span class="event-title-row">
@@ -1278,7 +1328,7 @@ onBeforeUnmount(() => {
                 <el-switch v-model="showHumans" active-text="Humans" />
                 <el-switch v-model="showBots" active-text="Bots" />
                 <template v-if="viewMode === 'replay'">
-                  <el-switch v-model="hideDeadAfterDelay" active-text="Auto-hide Deaths" />
+                  <el-switch v-model="hideDeadAfterDelay" active-text="Auto-hide Death Signals" />
                   <el-switch v-model="showTrails" active-text="Trails" />
                   <el-switch v-model="showEvents" active-text="Events" />
                   <el-switch v-model="showEntityLabels" active-text="Labels" />
@@ -1533,16 +1583,28 @@ onBeforeUnmount(() => {
               <strong>{{ currentMatch.events.length }}</strong>
             </div>
             <div class="info-item">
-              <span>Playback</span>
-              <strong>{{ formatTime(currentMatch.durationMs) }}</strong>
+              <span>Replay View</span>
+              <strong>{{ formatTime(presentationDurationMs) }}</strong>
             </div>
             <div class="info-item">
               <span>Raw ts Span</span>
               <strong>{{ formatPreciseDuration(rawDurationMs) }}</strong>
             </div>
             <div class="info-item">
-              <span>Timeline</span>
-              <strong>{{ playbackModeLabel }}</strong>
+              <span>Time Basis</span>
+              <strong>{{ replayTimeBasisLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Coverage</span>
+              <strong>{{ replayCoverageLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Assumed Match</span>
+              <strong>{{ formatTime(assumedMatchDurationMs) }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Extract Timer</span>
+              <strong>~{{ formatTime(assumedExtractionMs) }}</strong>
             </div>
             <div class="info-item">
               <span>Selected</span>

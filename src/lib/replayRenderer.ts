@@ -387,7 +387,7 @@ function drawHoverTooltip(
     drawTooltip(ctx, point.x, point.y, [
       String(options.hoveredEvent.event),
       player?.label ?? options.hoveredEvent.playerId,
-      `Kills ${stats.kills} | Deaths ${stats.deaths} | Loot ${stats.loot}`,
+      `Kills ${stats.kills} | Death Signals ${stats.deaths} | Loot ${stats.loot}`,
     ]);
     return;
   }
@@ -415,8 +415,8 @@ function drawHoverTooltip(
   const stats = getEntityStats(options, player.id);
   drawTooltip(ctx, point.x, point.y, [
     player.label,
-    getReplayEntityStatusLabel(entityState.status),
-    `Kills ${stats.kills} | Deaths ${stats.deaths} | Loot ${stats.loot}`,
+    getReplayEntityStatusLabel(entityState.status, player.type),
+    `Kills ${stats.kills} | Death Signals ${stats.deaths} | Loot ${stats.loot}`,
   ]);
 }
 

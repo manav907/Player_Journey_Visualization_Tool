@@ -45,9 +45,16 @@ export interface ReplayMatchSource {
 }
 
 export interface ReplayPlayback {
-  mode: 'normalized-sequence' | 'raw-timestamp';
+  mode: 'normalized-sequence' | 'raw-timestamp' | 'assumed-match-sequence';
+  timeBasis?: 'normalized-event-order' | 'raw-timestamp' | 'assumed-match-percent' | 'assumed-match-sequence';
+  coverage?: 'complete' | 'partial' | 'partial-unknown';
   rawDurationMs: number;
+  rawTsSpanMs?: number;
   durationMs: number;
+  presentationDurationMs?: number;
+  replayDurationMs?: number;
+  assumedFullMatchDurationMs?: number;
+  assumedExtractionCountdownMs?: number;
   eventCount: number;
   msPerEvent?: number;
   note?: string;

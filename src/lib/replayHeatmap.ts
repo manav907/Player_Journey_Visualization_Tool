@@ -216,15 +216,15 @@ export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName)
   }
 
   if (filterName === 'PlayerSpawns') {
-    return 'Player Spawns';
+    return 'Player First Seen';
   }
 
   if (filterName === 'BotSpawns') {
-    return 'Bot Spawns';
+    return 'Bot First Seen';
   }
 
   if (filterName === 'AllEntitySpawns') {
-    return 'All Entity Spawns';
+    return 'All Entity First Seen';
   }
 
   if (filterName === 'PlayerTravel') {

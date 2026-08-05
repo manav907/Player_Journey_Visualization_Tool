@@ -1,4 +1,4 @@
-import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
+import type { PlayerType, ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 
 export const POSITION_EVENTS = new Set<ReplayEventName>(['Position', 'BotPosition']);
 export const DEATH_EVENTS = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
@@ -166,11 +166,17 @@ export function getPlayerPositions(
   );
 }
 
-export function getReplayEntityStatusLabel(status: ReplayEntityStatus): string {
+export function getReplayEntityStatusLabel(status: ReplayEntityStatus, playerType?: PlayerType): string {
   switch (status) {
     case 'active':
       return 'Active';
     case 'telemetry-ended':
+      if (playerType === 'human') {
+        return 'Unresolved exit';
+      }
+      if (playerType === 'bot') {
+        return 'Bot tracking end';
+      }
       return 'Telemetry ended';
     case 'killed':
       return 'Killed by player';
