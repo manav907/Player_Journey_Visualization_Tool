@@ -14,13 +14,21 @@ import { ArrowLeft } from '@element-plus/icons-vue';
 import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import {
+  REPLAY_HEATMAP_FILTERS,
   defaultHeatmapBrightness,
   drawReplayHeatmap,
   formatHeatmapBrightnessLabel,
+  getReplayHeatmapFilterColor,
+  getReplayHeatmapFilterEvents,
+  getReplayHeatmapFilterIconEvent,
+  getReplayHeatmapFilterLabel,
+  isReplayCombatZoneEvent,
+  isReplayHeatmapEventName,
   maxHeatmapBrightness,
+  type ReplayHeatmapFilterName,
   type ReplayHeatmapPoint,
 } from '../lib/replayHeatmap';
-import { getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
+import type { ReplayIconEventName } from '../lib/replayIconStyles';
 import { getMapStage, useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -40,7 +48,7 @@ const mapSources: Record<MapId, string> = {
   Lockdown: new URL('../assets/minimaps/Lockdown_Minimap.jpg', import.meta.url).href,
 };
 
-const heatmapEvents: HeatmapEventName[] = ['Kill', 'Killed', 'KilledByStorm', 'Loot', 'BotKill', 'BotKilled'];
+const heatmapEvents = REPLAY_HEATMAP_FILTERS;
 const monthOrder: Record<string, number> = {
   January: 1,
   February: 2,
@@ -59,7 +67,7 @@ const monthOrder: Record<string, number> = {
 const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedMap = ref<MapId | ''>('');
-const selectedEvent = ref<HeatmapEventName>('Loot');
+const selectedEvent = ref<ReplayHeatmapFilterName>('Loot');
 const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
 const heatmapBrightness = ref(defaultHeatmapBrightness);
@@ -135,10 +143,11 @@ const filteredMatches = computed(() => {
 
 const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
   const points: ReplayHeatmapPoint[] = [];
+  const selectedEventSet = new Set(getReplayHeatmapFilterEvents(selectedEvent.value));
 
   for (const match of filteredMatches.value) {
     for (const event of match.events) {
-      if (shouldIncludeHeatmapEvent(event) && event.event === selectedEvent.value) {
+      if (shouldIncludeHeatmapEvent(event) && selectedEventSet.has(event.event)) {
         points.push({ event: event.event, px: event.px, py: event.py, playerId: event.playerId, t: event.t });
       }
     }
@@ -148,12 +157,15 @@ const heatmapPoints = computed<ReplayHeatmapPoint[]>(() => {
 });
 
 const eventCounts = computed(() => {
-  const counts = Object.fromEntries(heatmapEvents.map((event) => [event, 0])) as Record<HeatmapEventName, number>;
+  const counts = Object.fromEntries(heatmapEvents.map((event) => [event, 0])) as Record<ReplayHeatmapFilterName, number>;
 
   for (const match of filteredMatches.value) {
     for (const event of match.events) {
       if (shouldIncludeHeatmapEvent(event)) {
         counts[event.event] += 1;
+        if (isReplayCombatZoneEvent(event.event)) {
+          counts.CombatZones += 1;
+        }
       }
     }
   }
@@ -399,7 +411,7 @@ function parseDataDay(folder: string): DataDay | undefined {
 }
 
 function isHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: HeatmapEventName } {
-  return heatmapEvents.includes(event.event as HeatmapEventName);
+  return isReplayHeatmapEventName(event.event);
 }
 
 function shouldIncludeHeatmapEvent(event: ReplayEvent): event is ReplayEvent & { event: HeatmapEventName } {
@@ -418,9 +430,9 @@ function formatDateTooltip(value: number): string {
   return dataDays.value[value]?.label ?? '';
 }
 
-function getHeatmapEventStyle(eventName: HeatmapEventName): Record<string, string> {
+function getHeatmapEventStyle(eventName: ReplayHeatmapFilterName): Record<string, string> {
   return {
-    '--heatmap-event-color': getReplayEventColor(eventName),
+    '--heatmap-event-color': getReplayHeatmapFilterColor(eventName),
   };
 }
 
@@ -522,9 +534,9 @@ onBeforeUnmount(() => {
                 </template>
 
                 <span class="heatmap-event-option" :style="getHeatmapEventStyle(eventName)">
-                  <ReplayIcon :event-name="eventName" />
+                  <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
                   <span class="heatmap-heat-swatch" aria-hidden="true"></span>
-                  <span>{{ eventName }}</span>
+                  <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
                   <span class="player-type">{{ eventCounts[eventName] }}</span>
                 </span>
               </el-tooltip>

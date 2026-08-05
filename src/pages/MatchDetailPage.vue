@@ -14,10 +14,17 @@ import ReplayIcon from '../components/ReplayIcon.vue';
 import ReplayEventHelpTooltip from '../components/ReplayEventHelpTooltip.vue';
 import { getReplayEventFeedDetail, getReplayEventFeedTitle } from '../lib/replayEventHelp';
 import {
+  REPLAY_HEATMAP_FILTERS,
   defaultHeatmapBrightness,
   formatHeatmapBrightnessLabel,
+  getReplayHeatmapFilterColor,
+  getReplayHeatmapFilterEvents,
+  getReplayHeatmapFilterIconEvent,
+  getReplayHeatmapFilterLabel,
   getReplayHeatmapPoints,
+  isReplayHeatmapEventName,
   maxHeatmapBrightness,
+  type ReplayHeatmapFilterName,
 } from '../lib/replayHeatmap';
 import {
   compareReplayEvents,
@@ -35,7 +42,7 @@ import {
   type ReplayEntityStats,
   type ReplayInteractionTarget,
 } from '../lib/replayRenderer';
-import { REPLAY_EVENT_ICON_NAMES, getReplayEventColor, type ReplayIconEventName } from '../lib/replayIconStyles';
+import { REPLAY_EVENT_ICON_NAMES, type ReplayIconEventName } from '../lib/replayIconStyles';
 import { useMapViewport } from '../lib/useMapViewport';
 import { useMapZoomHud } from '../lib/useMapZoomHud';
 import { useReplayDataset } from '../lib/useReplayDataset';
@@ -48,6 +55,7 @@ const mapSources: Record<MapId, string> = {
 };
 
 const eventFilters: ReplayIconEventName[] = [...REPLAY_EVENT_ICON_NAMES];
+const heatmapEventFilters = REPLAY_HEATMAP_FILTERS;
 const defaultReplayPointLimit = 50;
 const maxReplayPointLimit = 125;
 const viewModeOptions = [
@@ -62,7 +70,7 @@ const router = useRouter();
 const { matches, loading, error, loadDataset } = useReplayDataset();
 const selectedPlayers = ref<string[]>([]);
 const selectedReplayEvents = ref<ReplayEventName[]>([...eventFilters]);
-const selectedHeatmapEvent = ref<ReplayEventName>('Loot');
+const selectedHeatmapEvent = ref<ReplayHeatmapFilterName>('Loot');
 const openDisplaySections = ref(['display-events']);
 const openPlayerSections = ref(['players']);
 const currentTime = ref(0);
@@ -77,10 +85,12 @@ const showEntityLabels = ref(false);
 const replayPointLimit = ref(defaultReplayPointLimit);
 const viewMode = ref<(typeof viewModeOptions)[number]['value']>('replay');
 const selectedEvents = computed<ReplayEventName[]>({
-  get: () => (viewMode.value === 'heatmap' ? [selectedHeatmapEvent.value] : selectedReplayEvents.value),
+  get: () =>
+    viewMode.value === 'heatmap' ? getReplayHeatmapFilterEvents(selectedHeatmapEvent.value) : selectedReplayEvents.value,
   set: (value) => {
     if (viewMode.value === 'heatmap') {
-      selectedHeatmapEvent.value = value[0] ?? selectedHeatmapEvent.value;
+      const nextEvent = value.find(isReplayHeatmapEventName);
+      selectedHeatmapEvent.value = nextEvent ?? selectedHeatmapEvent.value;
     } else {
       selectedReplayEvents.value = value;
     }
@@ -557,9 +567,9 @@ function asReplayIconEventName(eventName: ReplayEventName): ReplayIconEventName 
   return eventName as ReplayIconEventName;
 }
 
-function getHeatmapEventStyle(eventName: ReplayIconEventName): Record<string, string> {
+function getHeatmapEventStyle(eventName: ReplayHeatmapFilterName): Record<string, string> {
   return {
-    '--heatmap-event-color': getReplayEventColor(eventName),
+    '--heatmap-event-color': getReplayHeatmapFilterColor(eventName),
   };
 }
 
@@ -1155,7 +1165,7 @@ onBeforeUnmount(() => {
 
               <label class="field-label event-types-label">Event Types</label>
               <el-radio-group v-if="viewMode === 'heatmap'" v-model="selectedHeatmapEvent" class="event-filter-list">
-                <el-radio v-for="eventName in eventFilters" :key="eventName" :value="eventName">
+                <el-radio v-for="eventName in heatmapEventFilters" :key="eventName" :value="eventName">
                   <el-tooltip placement="left" :show-after="180" popper-class="event-help-tooltip-popper">
                     <template #content>
                       <ReplayEventHelpTooltip :event-name="eventName" />
@@ -1165,9 +1175,9 @@ onBeforeUnmount(() => {
                       class="event-filter-option is-heatmap-event-option"
                       :style="getHeatmapEventStyle(eventName)"
                     >
-                      <ReplayIcon :event-name="eventName" />
+                      <ReplayIcon :event-name="getReplayHeatmapFilterIconEvent(eventName)" />
                       <span class="heatmap-heat-swatch" aria-hidden="true"></span>
-                      <span>{{ eventName }}</span>
+                      <span>{{ getReplayHeatmapFilterLabel(eventName) }}</span>
                     </span>
                   </el-tooltip>
                 </el-radio>

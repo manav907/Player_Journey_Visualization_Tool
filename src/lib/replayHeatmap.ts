@@ -2,6 +2,8 @@ import { REPLAY_EVENT_ICON_NAMES, getReplayEventColor, type ReplayIconEventName 
 import type { ReplayEvent, ReplayEventName, ReplayMatch } from '../types/replay';
 import { POSITION_EVENTS } from './replayMatchState';
 
+export type ReplayHeatmapFilterName = ReplayIconEventName | 'CombatZones';
+
 export interface ReplayHeatmapPoint {
   event: ReplayIconEventName;
   px: number;
@@ -36,13 +38,58 @@ const defaultHeatmapResolution = 512;
 const defaultHeatmapSize = 28;
 export const defaultHeatmapBrightness = 500;
 export const maxHeatmapBrightness = 1000;
+export const REPLAY_HEATMAP_EVENTS = [
+  'Kill',
+  'Killed',
+  'BotKill',
+  'BotKilled',
+  'KilledByStorm',
+  'Loot',
+] as const satisfies readonly ReplayIconEventName[];
+export const REPLAY_HEATMAP_COMBAT_ZONE_EVENTS = [
+  'Kill',
+  'Killed',
+  'BotKill',
+  'BotKilled',
+] as const satisfies readonly ReplayIconEventName[];
+export const REPLAY_HEATMAP_FILTERS = [
+  ...REPLAY_HEATMAP_EVENTS,
+  'CombatZones',
+] as const satisfies readonly ReplayHeatmapFilterName[];
+export const combatZonesHeatmapColor = '#ef4444';
 const heatmapBrightnessDisplayScale = 10;
 const heatmapKernelCache = new Map<number, HeatmapKernel>();
 const heatmapLayerCache = new WeakMap<ReplayHeatmapPoint[], HeatmapLayerEntry>();
+const replayHeatmapEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_EVENTS);
+const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_COMBAT_ZONE_EVENTS);
 
 export function formatHeatmapBrightnessLabel(value: number): string {
   const displayValue = Math.round(clamp(value, 0, maxHeatmapBrightness) / heatmapBrightnessDisplayScale);
   return `${displayValue}%`;
+}
+
+export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName): ReplayIconEventName[] {
+  return filterName === 'CombatZones' ? [...REPLAY_HEATMAP_COMBAT_ZONE_EVENTS] : [filterName];
+}
+
+export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterName): ReplayIconEventName {
+  return filterName === 'CombatZones' ? 'Kill' : filterName;
+}
+
+export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName): string {
+  return filterName === 'CombatZones' ? 'Combat Zones' : filterName;
+}
+
+export function getReplayHeatmapFilterColor(filterName: ReplayHeatmapFilterName): string {
+  return filterName === 'CombatZones' ? combatZonesHeatmapColor : getReplayEventColor(filterName);
+}
+
+export function isReplayHeatmapEventName(eventName: ReplayEventName): eventName is ReplayIconEventName {
+  return replayHeatmapEventSet.has(eventName);
+}
+
+export function isReplayCombatZoneEvent(eventName: ReplayEventName): eventName is ReplayIconEventName {
+  return replayHeatmapCombatZoneEventSet.has(eventName);
 }
 
 export function getReplayHeatmapPoints(

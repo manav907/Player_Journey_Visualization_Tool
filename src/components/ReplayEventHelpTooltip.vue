@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ReplayIconEventName } from '../lib/replayIconStyles';
-import { getReplayEventHelp } from '../lib/replayEventHelp';
+import { getReplayEventHelp, type ReplayEventHelpName } from '../lib/replayEventHelp';
 
 const props = defineProps<{
-  eventName: ReplayIconEventName;
+  eventName: ReplayEventHelpName;
 }>();
 
 const help = computed(() => getReplayEventHelp(props.eventName));

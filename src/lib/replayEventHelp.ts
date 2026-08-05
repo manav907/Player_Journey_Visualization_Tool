@@ -1,16 +1,18 @@
 import type { ReplayIconEventName } from './replayIconStyles';
 import type { PlayerType } from '../types/replay';
 
+export type ReplayEventHelpName = ReplayIconEventName | 'CombatZones';
+
 export interface ReplayEventHelpEntry {
   label: string;
-  code: ReplayIconEventName;
+  code: string;
   summary: string;
   readAs: string;
   doNotAssume: string;
   useFor: string;
 }
 
-export const REPLAY_EVENT_HELP: Record<ReplayIconEventName, ReplayEventHelpEntry> = {
+export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry> = {
   Kill: {
     label: 'Human Kill',
     code: 'Kill',
@@ -61,9 +63,17 @@ export const REPLAY_EVENT_HELP: Record<ReplayIconEventName, ReplayEventHelpEntry
     doNotAssume: 'It does not reveal item quality, exact item list, or inventory value.',
     useFor: 'Loot-density review and route interest points.',
   },
+  CombatZones: {
+    label: 'Combat Zones',
+    code: 'CombatZones',
+    summary: 'A combined heatmap filter for non-storm combat locations.',
+    readAs: 'All Kill, Killed, BotKill, and BotKilled event positions shown together.',
+    doNotAssume: 'This does not include storm deaths, and it does not reconstruct attacker-victim links.',
+    useFor: 'Fight-zone pressure, danger hotspots, and contested-route review.',
+  },
 };
 
-export function getReplayEventHelp(eventName: ReplayIconEventName): ReplayEventHelpEntry {
+export function getReplayEventHelp(eventName: ReplayEventHelpName): ReplayEventHelpEntry {
   return REPLAY_EVENT_HELP[eventName];
 }
 
