@@ -140,4 +140,5 @@ No environment variables are required by the current implementation.
 
 - World coordinates are converted to minimap pixel coordinates during ETL.
 - Playback uses normalized sequence time for usability; raw source timestamps are preserved as `rawT`.
+- Date filtering uses source-data day folders (for example `February_10` to `February_14`), not generated match `date` export labels.
 - Event attribution is limited by the dataset. `Kill`, `Killed`, `BotKill`, and `BotKilled` identify the reporting entity and event location, but they do not provide full attacker-victim reconstruction by themselves.
