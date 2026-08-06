@@ -8,6 +8,9 @@ export type ReplayEventHelpName =
   | 'PlayerSpawns'
   | 'BotSpawns'
   | 'AllEntitySpawns'
+  | 'PlayerLastSafePos'
+  | 'BotLastSafePos'
+  | 'AllEntityLastSafePos'
   | 'PlayerTravel'
   | 'BotTravel'
   | 'AllEntityTravel';
@@ -111,6 +114,30 @@ export const REPLAY_EVENT_HELP: Record<ReplayEventHelpName, ReplayEventHelpEntry
     readAs: 'Each point is the first observed position for one entity in one match.',
     doNotAssume: 'This does not separate human spawn intent from bot setup unless inspected by player/bot first-seen filters.',
     useFor: 'Finding global first-seen clustering, player/bot overlap, and early-match density patterns.',
+  },
+  PlayerLastSafePos: {
+    label: 'Player Last Safe Pos',
+    code: 'Last Position (no death signal)',
+    summary: 'A terminal-position heatmap built from each human entity\'s last Position row when no death signal exists.',
+    readAs: 'Each point is the last observed human position before telemetry ends without Killed, BotKilled, or KilledByStorm.',
+    doNotAssume: 'This is not a confirmed extraction, win, or alive state. It only means telemetry ended without a death signal.',
+    useFor: 'Finding unresolved exits, likely disengage lanes, and map areas where human tracking often ends safely.',
+  },
+  BotLastSafePos: {
+    label: 'Bot Last Safe Pos',
+    code: 'Last BotPosition (no death signal)',
+    summary: 'A terminal-position heatmap built from each bot entity\'s last BotPosition row when no death signal exists.',
+    readAs: 'Each point is the last observed bot position before telemetry ends without Killed, BotKilled, or KilledByStorm.',
+    doNotAssume: 'This is not proof the bot survived to official match end. It only means no bot death signal was observed.',
+    useFor: 'Reviewing where bot telemetry drops off and where bot pressure may become unresolved in late route segments.',
+  },
+  AllEntityLastSafePos: {
+    label: 'All Entity Last Safe Pos',
+    code: 'Last Position + BotPosition (no death signal)',
+    summary: 'A combined terminal-position heatmap for entities whose telemetry ends without any death signal.',
+    readAs: 'Each point is the last observed position for one unresolved entity in one match.',
+    doNotAssume: 'This does not prove extraction or survival and should be interpreted as unresolved telemetry endpoints.',
+    useFor: 'Finding global unresolved endpoint clusters, potential safe exits, and areas where telemetry commonly ends.',
   },
   PlayerTravel: {
     label: 'Player Travel',

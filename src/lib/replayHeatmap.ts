@@ -3,12 +3,14 @@ import type { PlayerType, ReplayEvent, ReplayEventName, ReplayMatch } from '../t
 
 export type ReplayHeatmapTravelFilterName = 'PlayerTravel' | 'BotTravel' | 'AllEntityTravel';
 export type ReplayHeatmapSpawnFilterName = 'PlayerSpawns' | 'BotSpawns' | 'AllEntitySpawns';
+export type ReplayHeatmapLastSafeFilterName = 'PlayerLastSafePos' | 'BotLastSafePos' | 'AllEntityLastSafePos';
 export type ReplayHeatmapFilterName =
   | ReplayIconEventName
   | 'CombatZones'
   | 'LootToCombat'
   | ReplayHeatmapTravelFilterName
-  | ReplayHeatmapSpawnFilterName;
+  | ReplayHeatmapSpawnFilterName
+  | ReplayHeatmapLastSafeFilterName;
 export type ReplayHeatmapPointEventName = ReplayIconEventName | 'Position' | 'BotPosition';
 
 export interface ReplayHeatmapPoint {
@@ -88,6 +90,11 @@ export const REPLAY_HEATMAP_SPAWN_FILTERS = [
   'BotSpawns',
   'AllEntitySpawns',
 ] as const satisfies readonly ReplayHeatmapSpawnFilterName[];
+export const REPLAY_HEATMAP_LAST_SAFE_FILTERS = [
+  'PlayerLastSafePos',
+  'BotLastSafePos',
+  'AllEntityLastSafePos',
+] as const satisfies readonly ReplayHeatmapLastSafeFilterName[];
 export const REPLAY_HEATMAP_POSITION_EVENTS = [
   'Position',
   'BotPosition',
@@ -97,6 +104,7 @@ export const REPLAY_HEATMAP_FILTERS = [
   'CombatZones',
   'LootToCombat',
   ...REPLAY_HEATMAP_SPAWN_FILTERS,
+  ...REPLAY_HEATMAP_LAST_SAFE_FILTERS,
   ...REPLAY_HEATMAP_TRAVEL_FILTERS,
 ] as const satisfies readonly ReplayHeatmapFilterName[];
 export const combatZonesHeatmapColor = '#ef4444';
@@ -108,6 +116,9 @@ export const allEntityTravelHeatmapColor = '#64748b';
 export const playerSpawnHeatmapColor = '#10b981';
 export const botSpawnHeatmapColor = '#f59e0b';
 export const allEntitySpawnHeatmapColor = '#14b8a6';
+export const playerLastSafePosHeatmapColor = '#4f46e5';
+export const botLastSafePosHeatmapColor = '#ea580c';
+export const allEntityLastSafePosHeatmapColor = '#0d9488';
 export const heatmapControlHelpText = {
   dateRange: 'Controls which source-data days are included in the standalone heatmap.',
   opacity: 'Controls the overall transparency of the heatmap overlay. 0% is invisible and 100% is fully opaque.',
@@ -131,6 +142,7 @@ const replayHeatmapPointEventSet = new Set<ReplayEventName>([
 ]);
 const replayHeatmapCombatZoneEventSet = new Set<ReplayEventName>(REPLAY_HEATMAP_COMBAT_ZONE_EVENTS);
 const replayHeatmapFilterSet = new Set<ReplayHeatmapFilterName>(REPLAY_HEATMAP_FILTERS);
+const replayHeatmapDeathEventSet = new Set<ReplayEventName>(['Killed', 'BotKilled', 'KilledByStorm']);
 
 export function formatHeatmapOpacityLabel(value: number): string {
   const displayValue = Math.round(Number.isFinite(value) ? value : defaultHeatmapOpacity);
@@ -170,6 +182,18 @@ export function getReplayHeatmapFilterEvents(filterName: ReplayHeatmapFilterName
     return ['Position', 'BotPosition'];
   }
 
+  if (filterName === 'PlayerLastSafePos') {
+    return ['Position'];
+  }
+
+  if (filterName === 'BotLastSafePos') {
+    return ['BotPosition'];
+  }
+
+  if (filterName === 'AllEntityLastSafePos') {
+    return ['Position', 'BotPosition'];
+  }
+
   return [filterName];
 }
 
@@ -182,7 +206,11 @@ export function getReplayHeatmapFilterIconEvent(filterName: ReplayHeatmapFilterN
     return 'Loot';
   }
 
-  if (isReplayTravelHeatmapFilter(filterName) || isReplaySpawnHeatmapFilter(filterName)) {
+  if (
+    isReplayTravelHeatmapFilter(filterName) ||
+    isReplaySpawnHeatmapFilter(filterName) ||
+    isReplayLastSafeHeatmapFilter(filterName)
+  ) {
     return undefined;
   }
 
@@ -194,12 +222,14 @@ export function getReplayHeatmapFilterPlayerType(filterName: ReplayHeatmapFilter
     filterName === 'PlayerTravel' ||
     filterName === 'AllEntityTravel' ||
     filterName === 'PlayerSpawns' ||
-    filterName === 'AllEntitySpawns'
+    filterName === 'AllEntitySpawns' ||
+    filterName === 'PlayerLastSafePos' ||
+    filterName === 'AllEntityLastSafePos'
   ) {
     return 'human';
   }
 
-  if (filterName === 'BotTravel' || filterName === 'BotSpawns') {
+  if (filterName === 'BotTravel' || filterName === 'BotSpawns' || filterName === 'BotLastSafePos') {
     return 'bot';
   }
 
@@ -225,6 +255,18 @@ export function getReplayHeatmapFilterLabel(filterName: ReplayHeatmapFilterName)
 
   if (filterName === 'AllEntitySpawns') {
     return 'All Entity First Seen';
+  }
+
+  if (filterName === 'PlayerLastSafePos') {
+    return 'Player Last Safe Pos';
+  }
+
+  if (filterName === 'BotLastSafePos') {
+    return 'Bot Last Safe Pos';
+  }
+
+  if (filterName === 'AllEntityLastSafePos') {
+    return 'All Entity Last Safe Pos';
   }
 
   if (filterName === 'PlayerTravel') {
@@ -263,6 +305,18 @@ export function getReplayHeatmapFilterColor(filterName: ReplayHeatmapFilterName)
     return allEntitySpawnHeatmapColor;
   }
 
+  if (filterName === 'PlayerLastSafePos') {
+    return playerLastSafePosHeatmapColor;
+  }
+
+  if (filterName === 'BotLastSafePos') {
+    return botLastSafePosHeatmapColor;
+  }
+
+  if (filterName === 'AllEntityLastSafePos') {
+    return allEntityLastSafePosHeatmapColor;
+  }
+
   if (filterName === 'PlayerTravel') {
     return playerTravelHeatmapColor;
   }
@@ -288,6 +342,12 @@ export function isReplayTravelHeatmapFilter(filterName: ReplayHeatmapFilterName)
 
 export function isReplaySpawnHeatmapFilter(filterName: ReplayHeatmapFilterName): filterName is ReplayHeatmapSpawnFilterName {
   return filterName === 'PlayerSpawns' || filterName === 'BotSpawns' || filterName === 'AllEntitySpawns';
+}
+
+export function isReplayLastSafeHeatmapFilter(
+  filterName: ReplayHeatmapFilterName,
+): filterName is ReplayHeatmapLastSafeFilterName {
+  return filterName === 'PlayerLastSafePos' || filterName === 'BotLastSafePos' || filterName === 'AllEntityLastSafePos';
 }
 
 export function isReplayHeatmapEventName(eventName: ReplayEventName): eventName is ReplayIconEventName {
@@ -316,6 +376,10 @@ export function getReplayHeatmapPoints(
     filter?: (event: ReplayEvent & { event: ReplayHeatmapPointEventName }) => boolean;
   } = {},
 ): ReplayHeatmapPoint[] {
+  if (options.filterName && isReplayLastSafeHeatmapFilter(options.filterName)) {
+    return getReplayLastSafePoints(match, options);
+  }
+
   const points: ReplayHeatmapPoint[] = [];
   const filterEvents = options.filterName ? new Set(getReplayHeatmapFilterEvents(options.filterName)) : undefined;
   const isSpawnFilter = options.filterName ? isReplaySpawnHeatmapFilter(options.filterName) : false;
@@ -350,6 +414,82 @@ export function getReplayHeatmapPoints(
   }
 
   return points;
+}
+
+function getReplayLastSafePoints(
+  match: ReplayMatch,
+  options: {
+    currentTime?: number;
+    selectedPlayerIds?: ReadonlySet<string>;
+    selectedEvents?: ReadonlySet<ReplayEventName>;
+    filterName?: ReplayHeatmapFilterName;
+    filter?: (event: ReplayEvent & { event: ReplayHeatmapPointEventName }) => boolean;
+  },
+): ReplayHeatmapPoint[] {
+  const filterEvents = options.filterName ? new Set(getReplayHeatmapFilterEvents(options.filterName)) : undefined;
+  const states = new Map<
+    string,
+    {
+      hasDeathSignal: boolean;
+      lastPosition?: ReplayEvent & { event: 'Position' | 'BotPosition' };
+    }
+  >();
+
+  for (const event of match.events) {
+    if ((typeof options.currentTime === 'number' && event.t > options.currentTime) ||
+      (options.selectedPlayerIds && !options.selectedPlayerIds.has(event.playerId))) {
+      continue;
+    }
+
+    const state = states.get(event.playerId) ?? { hasDeathSignal: false };
+
+    if (replayHeatmapDeathEventSet.has(event.event)) {
+      state.hasDeathSignal = true;
+      states.set(event.playerId, state);
+      continue;
+    }
+
+    if (
+      !isPositionReplayHeatmapPointEvent(event) ||
+      (filterEvents && !filterEvents.has(event.event)) ||
+      (!filterEvents && options.selectedEvents && !options.selectedEvents.has(event.event)) ||
+      (options.filter && !options.filter(event))
+    ) {
+      states.set(event.playerId, state);
+      continue;
+    }
+
+    state.lastPosition = event;
+    states.set(event.playerId, state);
+  }
+
+  const points: ReplayHeatmapPoint[] = [];
+
+  for (const [playerId, state] of states.entries()) {
+    if (state.hasDeathSignal || !state.lastPosition) {
+      continue;
+    }
+
+    points.push({
+      event: state.lastPosition.event,
+      px: state.lastPosition.px,
+      py: state.lastPosition.py,
+      playerId,
+      t: state.lastPosition.t,
+    });
+  }
+
+  return points;
+}
+
+function isPositionPointEvent(eventName: ReplayHeatmapPointEventName): eventName is 'Position' | 'BotPosition' {
+  return eventName === 'Position' || eventName === 'BotPosition';
+}
+
+function isPositionReplayHeatmapPointEvent(
+  event: ReplayEvent,
+): event is ReplayEvent & { event: 'Position' | 'BotPosition' } {
+  return isReplayHeatmapPointEvent(event) && isPositionPointEvent(event.event);
 }
 
 export function drawReplayHeatmap(
