@@ -130,6 +130,8 @@ export function getVisibleReplayEvents(
   const windowStartTime = getReplayProgressWindowStartTime(match, currentTime, pointLimit);
 
   return match.events.filter((event) => {
+    const entityState = entityStates[event.playerId];
+
     if (
       POSITION_EVENTS.has(event.event) ||
       event.t > currentTime ||
@@ -140,8 +142,11 @@ export function getVisibleReplayEvents(
     }
 
     if (DEATH_EVENTS.has(event.event)) {
-      const entityState = entityStates[event.playerId];
       return Boolean(entityState?.deathEvent === event && entityState.showDeathMarker);
+    }
+
+    if (entityState?.isDead) {
+      return false;
     }
 
     return event.t >= windowStartTime;
