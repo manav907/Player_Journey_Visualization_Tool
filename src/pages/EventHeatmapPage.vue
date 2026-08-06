@@ -144,6 +144,8 @@ const selectedDayRange = ref<[number, number]>([0, 0]);
 const heatmapSize = ref(28);
 const heatmapOpacity = ref(defaultHeatmapOpacity);
 const heatmapThreshold = ref(5);
+const minInspectionRadius = 16;
+const maxInspectionRadius = 1024;
 const inspectionRadius = ref(96);
 const showMapCoordinates = ref(true);
 const showHoverStats = ref(true);
@@ -1302,7 +1304,7 @@ function handleHeatmapWheel(event: WheelEvent): void {
     event.preventDefault();
     const direction = event.deltaY < 0 ? 1 : -1;
     const step = Math.max(4, Math.round(inspectionRadius.value * 0.08));
-    inspectionRadius.value = clamp(inspectionRadius.value + direction * step, 16, 384);
+    inspectionRadius.value = clamp(inspectionRadius.value + direction * step, minInspectionRadius, maxInspectionRadius);
     updateCoordinateHud(event);
     return;
   }
